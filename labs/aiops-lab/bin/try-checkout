@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Places one order through the shop's front door and prints the HTTP status. Needs the port-forward on :8080.
+#   bin/try-checkout          one order. A 000, 502, 503 or 504 means the shop is still warming up, so it
+#                             tries again (TRIES=6 times, TRY_WAIT=5 s apart) and says so on stderr.
+#   bin/try-checkout --ready  waits until three orders in a row print 200 (up to READY_MAX=600 s).
+# The body of the last reply is saved in $CHECKOUT_OUT (default /tmp/checkout.out).
+set -uo pipefail
+OUT=${CHECKOUT_OUT:-/tmp/checkout.out}
+TRIES=${TRIES:-6} TRY_WAIT=${TRY_WAIT:-5} READY_MAX=${READY_MAX:-600}
+
+order() {
+  local uid="probe-$RANDOM"
+  curl -s --max-time 60 -o /dev/null -X POST localhost:8080/api/cart -H 'content-type: application/json' \
+    -d "{\"item\":{\"productId\":\"OLJCESPC7Z\",\"quantity\":1},\"userId\":\"$uid\"}"
+  curl -s --max-time 60 -o "$OUT" -w '%{http_code}\n' -X POST 'localhost:8080/api/checkout?currencyCode=USD' -H 'content-type: application/json' \
+    -d "{\"userId\":\"$uid\",\"email\":\"a@example.com\",\"address\":{\"streetAddress\":\"1 Main St\",\"city\":\"Pune\",\"state\":\"MH\",\"country\":\"India\",\"zipCode\":\"411001\"},\"userCurrency\":\"USD\",\"creditCard\":{\"creditCardNumber\":\"4432-8015-6152-0454\",\"creditCardExpirationMonth\":1,\"creditCardExpirationYear\":2030,\"creditCardCvv\":672}}"
+}
+
+if [ "${1:-}" = "--ready" ]; then
+  start=$SECONDS; clean=0
+  while [ $((SECONDS - start)) -lt "$READY_MAX" ]; do
+    code=$(order)
+    if [ "$code" = 200 ]; then clean=$((clean + 1)); else clean=0; fi
+    echo "$(date +%T) order returned $code ($clean of 3 clean orders in a row). A first order can take a few minutes on a busy laptop." >&2
+    [ "$clean" -ge 3 ] && { echo ready; exit 0; }
+    sleep 2
+  done
+  echo "not ready after ${READY_MAX} s. Check the pods with: kubectl get pods -n shop" >&2
+  exit 1
+fi
+
+n=1
+while :; do
+  code=$(order)
+  case "$code" in 000|502|503|504) ;; *) echo "$code"; exit 0 ;; esac
+  if [ "$n" -ge "$TRIES" ]; then echo "$code"; exit 0; fi
+  echo "order $n of $TRIES returned $code: the shop is still warming up, trying again in ${TRY_WAIT} s" >&2
+  n=$((n + 1)); sleep "$TRY_WAIT"
+done

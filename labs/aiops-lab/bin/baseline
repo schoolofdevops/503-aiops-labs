@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Keeps your manual baseline in evals/baseline.json.
+# Usage: bin/baseline mark <fault_start|detected|diagnosed|restored>   stamp "now" (UTC)
+#        bin/baseline minutes <n>                                      active human minutes you spent
+#        bin/baseline set <key> <text>                                 add a note, e.g. recorded_run_action
+#        bin/baseline restart <failed_before> <failed_after>           result of bin/restart-on-errors
+#        bin/baseline show                                             print the file and the elapsed times
+#        bin/baseline reset                                            start over
+set -euo pipefail
+cd "$(dirname "$0")/.."
+F=evals/baseline.json
+mkdir -p evals
+[ -f "$F" ] || echo '{"fault":"paymentFailure"}' > "$F"
+
+update() { local tmp; tmp=$(mktemp); jq "$@" "$F" > "$tmp" && mv "$tmp" "$F"; }
+
+case "${1:-}" in
+  mark)
+    case "${2:-}" in fault_start|detected|diagnosed|restored) ;; *) echo "mark: fault_start, detected, diagnosed or restored" >&2; exit 2 ;; esac
+    now=$(date -u +%FT%TZ)
+    update --arg k "$2" --arg t "$now" '.[$k] = $t'
+    echo "$2 = $now" ;;
+  minutes)
+    update --argjson m "${2:?usage: bin/baseline minutes <n>}" '.active_human_minutes = $m'
+    echo "active_human_minutes = $2" ;;
+  set)
+    update --arg k "${2:?usage: bin/baseline set <key> <text>}" --arg v "${3:?usage: bin/baseline set <key> <text>}" '.[$k] = $v'
+    echo "$2 = $3" ;;
+  restart)
+    update --argjson b "${2:?usage: bin/baseline restart <failed_before> <failed_after>}" --argjson a "${3:?}" \
+      '.restart_script = {fired: true, failed_before: $b, failed_after: $a, fixed: ($a == 0)}'
+    echo "restart_script recorded" ;;
+  reset)
+    echo '{"fault":"paymentFailure"}' > "$F"
+    echo "baseline reset" ;;
+  show)
+    jq . "$F"
+    jq -r 'def secs(a; b): if has(a) and has(b) then ((.[b] | fromdateiso8601) - (.[a] | fromdateiso8601) | tostring) + " s" else "not recorded" end;
+      "time to detect    " + secs("fault_start"; "detected"),
+      "time to diagnose  " + secs("detected"; "diagnosed"),
+      "time to restore   " + secs("diagnosed"; "restored"),
+      "total outage      " + secs("fault_start"; "restored")' "$F" ;;
+  *) echo "usage: bin/baseline mark <name> | minutes <n> | set <key> <text> | restart <before> <after> | show | reset" >&2; exit 2 ;;
+esac

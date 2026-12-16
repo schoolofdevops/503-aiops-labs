@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# make check-agent: one short headless call to claude (or codex) that must return valid JSON.
+# AGENT=codex make check-agent  chooses the assistant. With neither installed it prints "replay-only" and exits 0.
+# The call is one tiny prompt; it costs a fraction of a cent on a metered key.
+set -uo pipefail
+cd "$(dirname "$0")/.."
+agent=${AGENT:-}
+if [ -z "$agent" ]; then
+  for a in claude codex; do command -v "$a" >/dev/null 2>&1 && { agent=$a; break; }; done
+fi
+if [ -z "$agent" ] || ! command -v "$agent" >/dev/null 2>&1; then
+  echo "replay-only: no claude or codex found. The labs that call an agent will use recorded runs."
+  exit 0
+fi
+prompt='Reply with only this JSON and nothing else: {"ok": true}'
+out=$(mktemp); err=$(mktemp); trap 'rm -f "$out" "$err"' EXIT
+echo "asking $agent for one small JSON reply (up to ${AGENT_TIMEOUT:-90} s)..."
+case "$agent" in
+  claude) cmd=(claude -p "$prompt" --model haiku --output-format text) ;;
+  codex)  cmd=(codex exec --skip-git-repo-check --sandbox read-only "$prompt") ;;
+  *) echo "FAIL  AGENT must be claude or codex" >&2; exit 1 ;;
+esac
+"${cmd[@]}" >"$out" 2>"$err" </dev/null &
+pid=$!
+( sleep "${AGENT_TIMEOUT:-90}"; kill "$pid" 2>/dev/null ) & dog=$!
+wait "$pid"; rc=$?
+kill "$dog" 2>/dev/null; wait "$dog" 2>/dev/null
+# the reply may come wrapped in a code fence: keep only the line that holds the JSON
+json=$(grep -E '\{.*\}' "$out" | tail -1)
+if [ "$rc" = 0 ] && jq -e '.ok == true' <<<"$json" >/dev/null 2>&1; then
+  echo "PASS  $agent answered with valid JSON: $json"
+else
+  echo "FAIL  $agent did not return valid JSON (exit code $rc). Is it signed in? Run '$agent' once by hand, or stay on replay-only." >&2
+  echo "      last message from $agent: $(cat "$out" "$err" | grep -v "Permission allow rule" | tail -1)" >&2
+  exit 1
+fi

@@ -1,0 +1,11 @@
+{
+  "fault": "paymentFailure",
+  "recorded": true,
+  "note": "Supplied baseline for learners who skipped the M1 lab. Times are from one manual run during course validation on 2026-12-16; your own run will differ.",
+  "fault_start": "2026-12-16T17:58:10Z",
+  "detected": "2026-12-16T17:58:31Z",
+  "diagnosed": "2026-12-16T18:04:52Z",
+  "restored": "2026-12-16T18:05:20Z",
+  "active_human_minutes": 7,
+  "restart_script": {"fired": true, "failed_before": 5, "failed_after": 5, "fixed": false}
+}

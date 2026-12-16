@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Usage: bin/fault <flag> [variant]   e.g. bin/fault paymentFailure 100%
+#        bin/fault clear              turns every flag off
+#        bin/fault list               shows every flag and its current variant
+#        bin/fault describe           shows every flag, its variants and what it does
+# Writes the live flag file that flagd watches (the shared volume in the flagd pod). flagd picks the change up in seconds.
+set -euo pipefail
+NS=${SHOP_NS:-shop}
+FILE=/app/data/demo.flagd.json
+pod=$(kubectl get pod -n "$NS" -l app.kubernetes.io/component=flagd -o jsonpath='{.items[0].metadata.name}')
+json=$(kubectl exec -n "$NS" "$pod" -c flagd-ui -- cat "$FILE")
+case "${1:-}" in
+  list)  jq -r '.flags|to_entries[]|"\(.key)\t\(.value.defaultVariant)"' <<<"$json" | column -t; exit 0 ;;
+  describe) jq -r '.flags|to_entries[]|"\(.key)\t\(.value.variants|keys|join(","))\t\(.value.description)"' <<<"$json" | column -t -s"$(printf '\t')"; exit 0 ;;
+  clear) new=$(jq '.flags |= with_entries(.value.defaultVariant = "off")' <<<"$json") ;;
+  "")    echo "usage: bin/fault <flag> [variant] | clear | list" >&2; exit 2 ;;
+  *)     flag=$1; variant=${2:-on}
+         jq -e --arg f "$flag" --arg v "$variant" '.flags[$f].variants | has($v)' <<<"$json" >/dev/null \
+           || { echo "unknown flag or variant: $flag $variant" >&2; exit 1; }
+         new=$(jq --arg f "$flag" --arg v "$variant" '.flags[$f].defaultVariant = $v' <<<"$json") ;;
+esac
+kubectl exec -i -n "$NS" "$pod" -c flagd-ui -- sh -c "cat > $FILE" <<<"$new"
+mkdir -p runs
+echo "$(date -u +%FT%TZ) fault ${1} ${2:-} applied" | tee -a runs/faults.log

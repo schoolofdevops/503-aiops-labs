@@ -1,0 +1,21 @@
+# Chart opentelemetry-collector 0.185.0, image otelcol-k8s 0.167.0
+fullnameOverride: otel-collector
+mode: deployment
+image: {repository: otel/opentelemetry-collector-k8s, tag: "0.167.0"}
+command: {name: otelcol-k8s}
+presets:
+  kubernetesAttributes: {enabled: true}
+  kubernetesEvents: {enabled: true}
+resources: {limits: {memory: 256Mi}}
+config:
+  exporters:
+    otlp/lgtm:
+      endpoint: lgtm.observability:4317
+      tls: {insecure: true}
+  processors:
+    batch: {}
+  service:
+    pipelines:
+      traces:  {receivers: [otlp], processors: [memory_limiter, k8s_attributes, batch], exporters: [otlp/lgtm]}
+      metrics: {receivers: [otlp], processors: [memory_limiter, k8s_attributes, batch], exporters: [otlp/lgtm]}
+      logs:    {receivers: [otlp, k8sobjects], processors: [memory_limiter, k8s_attributes, batch], exporters: [otlp/lgtm]}

@@ -1,0 +1,25 @@
+# Slim profile of the OpenTelemetry Demo: the checkout path only.
+# Chart opentelemetry-demo 0.43.1 (app 3.2.0).
+opentelemetry-collector: {enabled: false}   # the course runs its own collector (telemetry/)
+jaeger: {enabled: false}
+prometheus: {enabled: false}
+grafana: {enabled: false}
+opensearch: {enabled: false}
+components:
+  accounting: {enabled: false}
+  ad: {enabled: false}
+  agent: {enabled: false}
+  chatbot: {enabled: false}
+  fraud-detection: {enabled: false}
+  load-generator: {enabled: false}
+  mcp: {enabled: false}
+  recommendation: {enabled: false}
+  kafka: {enabled: false}
+  telemetry-docs: {enabled: false}
+  opamp-server: {enabled: false}
+  firepit: {enabled: false}
+  checkout:
+    initContainers: []
+    envOverrides:
+      - name: KAFKA_ADDR
+        value: ""

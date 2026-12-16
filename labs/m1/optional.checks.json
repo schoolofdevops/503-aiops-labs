@@ -1,0 +1,13 @@
+{
+  "checks": [
+    { "id": "second-fault-recorded", "describe": "a cause for the second fault is written in the baseline file",
+      "run": "cd labs/aiops-lab && jq -r '.second_fault_cause // empty' evals/baseline.json", "assert": { "matches": "\\S" }, "weight": 1,
+      "hint": "Optional section 1: record your diagnosis with bin/baseline set second_fault_cause \"<words>\"." },
+    { "id": "all-flags-off", "describe": "every flag is back to off after the optional faults",
+      "run": "cd labs/aiops-lab && bin/fault list | awk '$2 != \"off\"' | wc -l", "assert": { "matches": "^\\s*0\\s*$" }, "weight": 1, "needs": "live",
+      "hint": "Run bin/fault list and then make fault-clear." },
+    { "id": "describe-lists-flags", "describe": "bin/fault describe lists flags with their variants",
+      "run": "cd labs/aiops-lab && bin/fault describe", "assert": { "contains": "paymentUnreachable" }, "weight": 1, "needs": "live",
+      "hint": "Optional section 2: bin/fault describe needs the flagd pod running in the shop namespace." }
+  ]
+}

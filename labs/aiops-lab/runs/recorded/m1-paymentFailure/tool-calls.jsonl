@@ -1,0 +1,6 @@
+{"seq":1,"tool":"bash","input":"tools/prom-query 'sum by (http_response_status_code) (increase(http_server_request_duration_seconds_count{service_name=\"frontend\"}[5m]))'","result":"200: 338, 422: 61, 500: 0","ms":410}
+{"seq":2,"tool":"bash","input":"kubectl logs deploy/frontend -n shop --since=5m | grep 'Checkout payment declined'","result":"61 lines, first at 17:14:19Z; details: Payment request failed. Invalid token","ms":520}
+{"seq":3,"tool":"bash","input":"kubectl logs deploy/payment -n shop --since=5m | grep 'Payment request failed'","result":"61 lines: Payment request failed. Invalid token","ms":480}
+{"seq":4,"tool":"bash","input":"kubectl get pods -n shop -l app.kubernetes.io/component=payment","result":"payment-cd74f7bb8-wt98l 1/1 Running 0 restarts","ms":210}
+{"seq":5,"tool":"bash","input":"tools/flag-state --flag paymentFailure","result":"paymentFailure defaultVariant=100% (file reloaded 17:14:16Z)","ms":330}
+{"seq":6,"tool":"submit_answer","input":"answer.json","result":"schema valid; evidence ids e1..e5 all cite a tool call","ms":90}

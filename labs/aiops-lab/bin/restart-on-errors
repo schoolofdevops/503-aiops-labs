@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# "Traditional automation": a static threshold and a restart.
+# Every INTERVAL seconds it places WINDOW test orders. If THRESHOLD or more fail, it restarts
+# the payment deployment once, tests again, and records the result in evals/baseline.json.
+# The test orders go out together, so a check takes seconds. The whole run takes about one to three minutes.
+# Needs the port-forward on :8080 (see make port-forward).
+set -uo pipefail
+cd "$(dirname "$0")/.."
+NS=${SHOP_NS:-shop}
+WINDOW=${WINDOW:-5} THRESHOLD=${THRESHOLD:-3} INTERVAL=${INTERVAL:-10} MAX_CHECKS=${MAX_CHECKS:-12}
+
+# how many of WINDOW test orders failed; the orders run at the same time
+failures() {
+  local d n=0 i; d=$(mktemp -d)
+  for i in $(seq "$WINDOW"); do CHECKOUT_OUT="$d/$i.body" TRIES=1 bin/try-checkout >"$d/$i" & done
+  wait
+  for i in $(seq "$WINDOW"); do [ "$(cat "$d/$i")" = 200 ] || n=$((n + 1)); done
+  rm -rf "$d"; echo "$n"
+}
+
+echo "$(date -u +%T) placing $WINDOW test orders at once, every ${INTERVAL} s, restart when $THRESHOLD or more fail. Whole run: one to three minutes."
+
+for _ in $(seq "$MAX_CHECKS"); do
+  before=$(failures)
+  echo "$(date -u +%T) $before of $WINDOW test orders failed (threshold $THRESHOLD)"
+  if [ "$before" -ge "$THRESHOLD" ]; then
+    echo "threshold crossed: restarting deployment/payment"
+    kubectl rollout restart deploy/payment -n "$NS"
+    kubectl rollout status deploy/payment -n "$NS" --timeout=120s
+    echo "$(date -u +%T) rollout finished, testing again"
+    sleep 3
+    after=$(failures)
+    echo "after the restart: $after of $WINDOW test orders failed"
+    bin/baseline restart "$before" "$after"
+    exit 0
+  fi
+  sleep "$INTERVAL"
+done
+echo "threshold never crossed. Is the fault on? (bin/fault list)" >&2
+exit 1

@@ -1,0 +1,25 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: lgtm, namespace: observability}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: lgtm}}
+  template:
+    metadata: {labels: {app: lgtm}}
+    spec:
+      containers:
+        - name: lgtm
+          image: grafana/otel-lgtm:0.43.0
+          ports: [{containerPort: 3000}, {containerPort: 4317}, {containerPort: 4318}, {containerPort: 9090}]
+          resources: {limits: {memory: 2Gi}, requests: {memory: 1Gi}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: lgtm, namespace: observability}
+spec:
+  selector: {app: lgtm}
+  ports:
+    - {name: grafana, port: 3000}
+    - {name: otlp-grpc, port: 4317}
+    - {name: otlp-http, port: 4318}
+    - {name: prometheus, port: 9090}

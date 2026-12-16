@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# make check-tools: prints each tool, the version found, the minimum and PASS or FAIL.
+# The minimums are the versions this course was validated on (see the Environment page). Read-only.
+# Exit code 1 when any required tool is missing or below its minimum.
+cd "$(dirname "$0")/.."
+bad=0
+ver() { grep -Eo '[0-9]+(\.[0-9]+)+' | head -1; }
+# true when $1 >= $2, comparing dotted versions
+atleast() { [ "$(printf '%s\n%s\n' "$2" "$1" | sort -V | head -1)" = "$2" ]; }
+row() { printf '%-14s %-12s %-12s %s\n' "$1" "$2" "$3" "$4"; }
+
+# check <name> <minimum or "any"> <command that prints the version>
+check() {
+  local name=$1 min=$2 found
+  found=$(bash -c "$3" 2>/dev/null | ver)
+  if [ -z "$found" ]; then row "$name" "not found" "$min" "FAIL  install it (see the Environment page)"; bad=1
+  elif [ "$min" = any ] || atleast "$found" "$min"; then row "$name" "$found" "$min" "PASS"
+  else row "$name" "$found" "$min" "FAIL  older than the minimum, upgrade it"; bad=1; fi
+}
+
+row tool found minimum result
+check docker  any    "docker version --format '{{.Server.Version}}'"
+check kind    0.31.0 "kind version"
+check kubectl 1.30.1 "kubectl version --client"
+check helm    3.18.3 "helm version --short"
+check uv      0.6.14 "uv --version"
+check python  3.12   "uv run python --version"
+check jq      1.7    "jq --version"
+check duckdb  2.0.1  "duckdb --version"
+
+# The assistant is optional: without one, the course uses replayed runs.
+agent=""
+for a in claude codex; do
+  v=$(bash -c "$a --version" 2>/dev/null | ver)
+  [ -n "$v" ] && { row "$a" "$v" "optional" "PASS"; agent=$a; }
+done
+[ -n "$agent" ] || row "claude/codex" "none" "optional" "replay-only (no assistant installed, the labs use recorded runs)"
+
+# The container VM: at least 4 GiB and 2 CPUs. docker reports a little under the size you set.
+if info=$(docker info --format '{{.MemTotal}} {{.NCPU}}' 2>/dev/null); then
+  mem=${info% *}; cpu=${info#* }
+  if [ "$mem" -ge 3758096384 ]; then row "VM memory" "$((mem / 1048576)) MiB" ">= 3.5 GiB" "PASS"; else row "VM memory" "$((mem / 1048576)) MiB" ">= 3.5 GiB" "FAIL  give the VM 4 GiB or more"; bad=1; fi
+  if [ "$cpu" -ge 2 ]; then row "VM CPUs" "$cpu" ">= 2" "PASS"; else row "VM CPUs" "$cpu" ">= 2" "FAIL  give the VM 2 CPUs or more (4 recommended)"; bad=1; fi
+else
+  row "VM size" "unknown" "" "FAIL  docker is not running"; bad=1
+fi
+[ "$bad" = 0 ] && echo "all required tools pass" || echo "fix the FAIL lines, then run make check-tools again"
+exit $bad

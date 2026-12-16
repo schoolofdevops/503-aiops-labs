@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# make check-m1: read-only. Reads evals/baseline.json and the shop, prints PASS or FAIL per line.
+# It never trips a fault, restarts anything or calls a model.
+cd "$(dirname "$0")/.."
+F=evals/baseline.json
+bad=0
+ok()   { echo "PASS  $1"; }
+fail() { echo "FAIL  $1"; bad=1; }
+has()  { [ -f "$F" ] && jq -e "$1" "$F" >/dev/null 2>&1; }
+
+if [ "$(kubectl get pods -n "${SHOP_NS:-shop}" --no-headers 2>/dev/null | grep -c ' 1/1 \| 2/2 ')" -ge 14 ]; then ok "14 shop pods ready"; else fail "fewer than 14 shop pods ready (kubectl get pods -n shop)"; fi
+for k in fault_start detected diagnosed restored; do
+  if has "has(\"$k\")"; then ok "baseline has $k"; else fail "baseline is missing $k (bin/baseline mark $k)"; fi
+done
+if has '[.fault_start, .detected, .diagnosed, .restored] | map(fromdateiso8601) | . == sort'; then ok "the four times are in order"; else fail "the four times are missing or out of order"; fi
+if has '.active_human_minutes > 0'; then ok "active human minutes recorded"; else fail "active human minutes missing (bin/baseline minutes <n>)"; fi
+if has '.restart_script.fired == true and .restart_script.fixed == false'; then ok "restart script fired and fixed nothing"; else fail "restart script result missing (bin/restart-on-errors)"; fi
+if has '.recorded_run_action | length > 0'; then ok "recorded run read: action noted"; else fail "recorded run action missing (bin/baseline set recorded_run_action <runbook>)"; fi
+exit $bad

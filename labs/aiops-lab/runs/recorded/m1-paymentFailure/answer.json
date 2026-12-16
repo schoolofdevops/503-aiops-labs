@@ -1,0 +1,62 @@
+{
+  "schema": "answer/v1",
+  "run": {
+    "id": "rec-m1-paymentFailure-01",
+    "mode": "recorded",
+    "note": "Recorded run supplied with the course. It was not produced on your machine."
+  },
+  "incident_id": "INC-M1-0001",
+  "verdict": "root_cause_found",
+  "summary": "Checkout fails with HTTP 422 because the payment service rejects every charge. The payment pod is healthy. The paymentFailure feature flag in flagd is set to 100%.",
+  "root_cause": {
+    "service": "payment",
+    "mechanism": "feature flag paymentFailure is on at 100%, so every charge request is rejected"
+  },
+  "evidence": [
+    {
+      "id": "e1",
+      "kind": "metric",
+      "tool_call": 1,
+      "query": "sum by (http_response_status_code) (increase(http_server_request_duration_seconds_count{service_name=\"frontend\"}[5m]))",
+      "finding": "Frontend 422 responses went from 0 to 61 in five minutes. 500 responses stayed at 0, so this is a rejected request, not a crash."
+    },
+    {
+      "id": "e2",
+      "kind": "log",
+      "tool_call": 2,
+      "query": "kubectl logs deploy/frontend -n shop --since=5m | grep 'Checkout payment declined'",
+      "finding": "Frontend logs 'Checkout payment declined' with 'Payment request failed. Invalid token' on every checkout since 17:14:19Z."
+    },
+    {
+      "id": "e3",
+      "kind": "log",
+      "tool_call": 3,
+      "query": "kubectl logs deploy/payment -n shop --since=5m | grep 'Payment request failed'",
+      "finding": "The payment service itself raises 'Payment request failed. Invalid token' for each charge. The failure starts inside payment, not in a caller."
+    },
+    {
+      "id": "e4",
+      "kind": "state",
+      "tool_call": 4,
+      "query": "kubectl get pods -n shop -l app.kubernetes.io/component=payment",
+      "finding": "The payment pod is Running and Ready with 0 restarts. A restart would not change anything: the pod is not the problem."
+    },
+    {
+      "id": "e5",
+      "kind": "config",
+      "tool_call": 5,
+      "query": "tools/flag-state --flag paymentFailure",
+      "finding": "paymentFailure has defaultVariant 100%. flagd reloaded its flag file at 17:14:16Z, three seconds before the first 422."
+    }
+  ],
+  "requested_action": {
+    "runbook": "runbook-flag-off",
+    "params": {"flag": "paymentFailure"},
+    "level": "L2",
+    "approval_required": true,
+    "recovery_check": "checkout success rate back above target"
+  },
+  "tokens": {"input": 18420, "output": 1105},
+  "cost_usd": 0.09,
+  "duration_s": 74
+}

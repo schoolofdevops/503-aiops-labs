@@ -1,0 +1,25 @@
+{
+  "checks": [
+    { "id": "shop-pods-ready", "describe": "the 14 slim shop pods are ready",
+      "run": "cd labs/aiops-lab && bin/check-m1", "assert": { "contains": "PASS  14 shop pods ready" }, "weight": 2,
+      "hint": "Run kubectl get pods -n shop. Every pod should be 1/1 (flagd 2/2). If some are Pending, check the container VM memory and that the images were pre-pulled." },
+    { "id": "baseline-times", "describe": "evals/baseline.json holds the four times, in order",
+      "run": "cd labs/aiops-lab && bin/check-m1", "assert": { "contains": "PASS  the four times are in order" }, "weight": 3,
+      "hint": "Run bin/baseline show in labs/aiops-lab. Stamp any missing step with bin/baseline mark <fault_start|detected|diagnosed|restored>." },
+    { "id": "active-minutes", "describe": "active human minutes are recorded",
+      "run": "cd labs/aiops-lab && bin/check-m1", "assert": { "contains": "PASS  active human minutes recorded" }, "weight": 1,
+      "hint": "Run bin/baseline minutes <n> with your own number of hands-on minutes." },
+    { "id": "restart-script-result", "describe": "the restart script fired and fixed nothing",
+      "run": "cd labs/aiops-lab && bin/check-m1", "assert": { "contains": "PASS  restart script fired and fixed nothing" }, "weight": 3,
+      "hint": "Part B: trip the fault with make fault-payment, then run bin/restart-on-errors. Look at restart_script in evals/baseline.json: fired true, fixed false." },
+    { "id": "recorded-run-read", "describe": "the recorded run's requested action is noted",
+      "run": "cd labs/aiops-lab && bin/check-m1", "assert": { "contains": "PASS  recorded run read: action noted" }, "weight": 1,
+      "hint": "Part C: read requested_action.runbook in runs/recorded/m1-paymentFailure/answer.json, then bin/baseline set recorded_run_action <runbook>." },
+    { "id": "recorded-answer-intact", "describe": "the recorded answer names the flag-off runbook",
+      "run": "jq -r .requested_action.runbook labs/aiops-lab/runs/recorded/m1-paymentFailure/answer.json", "assert": { "contains": "runbook-flag-off" }, "weight": 1,
+      "hint": "The fixture runs/recorded/m1-paymentFailure/answer.json is missing or was edited. Restore it from the labs repository." },
+    { "id": "shop-restored", "describe": "checkout works again, so the fault is cleared",
+      "run": "cd labs/aiops-lab && bin/try-checkout", "assert": { "matches": "^200" }, "weight": 3, "needs": "live",
+      "hint": "Checkout still fails. Run bin/fault list and clear anything not off with make fault-clear. A 000 means the port-forward is down: make port-forward." }
+  ]
+}
