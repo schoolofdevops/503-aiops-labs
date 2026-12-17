@@ -132,7 +132,8 @@ ml-live:        ## module 4 (optional): run the isolation forest yourself with P
 
 sample:         ## module 4: read the memory of the watched services every 15 s in the background (log in runs/sample.log)
 	@mkdir -p runs data/live
-	@nohup python3 detect/live.py sample --seconds $(SAMPLE_S) >runs/sample.log 2>&1 & echo $$! > runs/sample.pid; echo "sampling started, log in runs/sample.log"
+	@if [ -f runs/sample.pid ] && kill -0 $$(cat runs/sample.pid) 2>/dev/null; then echo "sampling already running, log in runs/sample.log"; \
+	  else nohup python3 detect/live.py sample --seconds $(SAMPLE_S) >runs/sample.log 2>&1 & echo $$! > runs/sample.pid; echo "sampling started, log in runs/sample.log"; fi
 
 learn:          ## module 4: learn what is normal from the newest samples (run it before you trip a fault)
 	python3 detect/live.py learn
