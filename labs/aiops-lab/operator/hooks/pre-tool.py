@@ -5,7 +5,7 @@ import json, os, re, shlex, sys, time
 CTX_READ = {"calls", "depends", "owner", "changes"}
 WORD = re.compile(r"^[A-Za-z0-9_.-]+$")
 URL = re.compile(r"^http://localhost:3000/api/datasources/proxy/uid/[A-Za-z0-9_./-]+$")
-HEADER = re.compile(r"^(Authorization: Bearer \$GRAFANA_SERVICE_ACCOUNT_TOKEN|Accept: application/json)$")
+HEADER = re.compile(r"^Accept: application/json$")
 CURL_FLAGS = {"-s", "-S", "-sS", "-G", "--get", "-f", "--fail"}
 CURL_VALUE_FLAGS = {"-H", "--header", "--data-urlencode", "-m", "--max-time"}
 
@@ -40,7 +40,7 @@ def bash_reason(cmd):
                 v = tokens[i + 1]
                 if t in ("-H", "--header"):
                     if not HEADER.match(v):
-                        return "curl: only the Authorization and Accept headers are allowed"
+                        return "curl: only the Accept header is allowed (the login is already set for curl)"
                 elif t in ("-m", "--max-time"):
                     if not v.isdigit():
                         return "curl: max time must be a number"

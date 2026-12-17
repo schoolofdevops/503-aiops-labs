@@ -84,7 +84,7 @@
               "caller",
               "callee"
             ],
-            "description": "caller: this service calls the one in the field service. callee: the one in the field service is called by this service"
+            "description": "caller: the service in the field service calls the service the question is about. callee: the service in the field service is called by the service the question is about"
           },
           "requests": {
             "type": "number",

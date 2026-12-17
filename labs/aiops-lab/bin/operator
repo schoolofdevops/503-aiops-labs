@@ -43,6 +43,12 @@ export PATH=$ROOT/bin:$PATH                                       # so the agent
 export KUBECONFIG=$ROOT/operator/kubeconfig                       # the agent's kubectl can only read
 export GRAFANA_URL=${GRAFANA_URL:-http://localhost:3000}
 export GRAFANA_SERVICE_ACCOUNT_TOKEN=$(cat operator/grafana.token)
+if [ "$SURFACE" = http ]; then
+  # curl reads the Authorization header from a private .curlrc, so the agent's command carries no $VARIABLE: Claude Code
+  # does not match an allow rule such as Bash(curl *) against a command that expands a variable. The folder is removed at exit.
+  CURL_HOME=$(mktemp -d); chmod 700 "$CURL_HOME"; export CURL_HOME; trap 'rm -rf "$CURL_HOME"' EXIT
+  printf 'header = "Authorization: Bearer %s"\n' "$GRAFANA_SERVICE_ACCOUNT_TOKEN" > "$CURL_HOME/.curlrc"
+fi
 
 # the MCP server: mcp-grafana, read-only, only the tool groups this module needs
 if [ "$use_mcp" = 1 ]; then
@@ -115,7 +121,7 @@ json.dump(answer, open(os.path.join(d, "answer.json"), "w"), indent=2)
 PY
 if [ -f "$dir/answer.json" ]; then
   python3 operator/validate_answer.py "$dir/answer.json" | sed 's/^/answer check: /'
-  calls=$(grep -c '"seq"' "$dir/tool-calls.jsonl" || true); denied=$(grep -c '"denied"' "$dir/tool-calls.jsonl" || true)
+  calls=$(jq -s '[.[] | select(.seq and .tool != "StructuredOutput")] | length' "$dir/tool-calls.jsonl"); denied=$(grep -c '"denied"' "$dir/tool-calls.jsonl" || true)
   red=$(jq -s 'map(.redacted // 0) | add // 0' "$dir/tool-calls.jsonl")
   echo "tool calls: $calls, refused: $denied, values redacted before the model saw them: $red"
   jq -r '"verdict: \(.verdict)   service: \(.service // "-")   value: \(.value // "-")\ncost: $\(.cost_usd)   tokens in/out: \(.tokens.input)/\(.tokens.output)   time: \(.duration_s) s"' "$dir/answer.json"

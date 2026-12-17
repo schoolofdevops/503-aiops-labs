@@ -1,0 +1,106 @@
+{
+  "verdict": "answered",
+  "service": "checkout",
+  "summary": "Over a 30-minute window, checkout calls 7 services: cart, currency, email, flagd, payment, product-catalog and shipping. Cart is the only one with failures, 28 of 136 requests. Frontend is checkout's one caller. Checkout is owned by checkout-team, last_verified 2026-11-20, not stale. One change was recorded in the last hour: a currency deploy at 16:53:40Z that lowered the CPU limit to 10m, going from revision 7 to 8. The last good revision is 7. This deploy shows something changed. It does not prove it caused any problem.",
+  "value": 7,
+  "dependencies": [
+    {
+      "service": "cart",
+      "relation": "callee",
+      "requests": 136
+    },
+    {
+      "service": "currency",
+      "relation": "callee",
+      "requests": 136
+    },
+    {
+      "service": "email",
+      "relation": "callee",
+      "requests": 68
+    },
+    {
+      "service": "flagd",
+      "relation": "callee",
+      "requests": 136
+    },
+    {
+      "service": "payment",
+      "relation": "callee",
+      "requests": 68
+    },
+    {
+      "service": "product-catalog",
+      "relation": "callee",
+      "requests": 68
+    },
+    {
+      "service": "shipping",
+      "relation": "callee",
+      "requests": 136
+    },
+    {
+      "service": "frontend",
+      "relation": "caller",
+      "requests": 68
+    }
+  ],
+  "owners": [
+    {
+      "service": "checkout",
+      "owner": "checkout-team",
+      "last_verified": "2026-11-20",
+      "stale": false,
+      "note": "owner_active true; source quarterly ownership review; tier-1; 27 days old"
+    }
+  ],
+  "recent_changes": [
+    {
+      "service": "currency",
+      "at": "2026-12-17T16:53:40Z",
+      "kind": "deploy",
+      "summary": "currency: CPU limit lowered to 10m; revision 7 -> 8; actor unknown",
+      "last_good_revision": "7"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "e1",
+      "kind": "state",
+      "query": "ctx depends checkout",
+      "finding": "In a 30m window (topology 6 min old), checkout calls cart (136 requests, 28 failed), currency 136, email 68, flagd 136, payment 68, product-catalog 68 and shipping 136. All except cart had 0 failures."
+    },
+    {
+      "id": "e2",
+      "kind": "state",
+      "query": "ctx calls checkout",
+      "finding": "Checkout's only caller is frontend: 68 requests, 0 failed, 30m window."
+    },
+    {
+      "id": "e3",
+      "kind": "state",
+      "query": "ctx owner checkout",
+      "finding": "Owner checkout-team, owner_active true, last_verified 2026-11-20 (27 days), stale false, tier-1."
+    },
+    {
+      "id": "e4",
+      "kind": "event",
+      "query": "ctx changes 60",
+      "finding": "1 change in 60 min: currency deploy at 2026-12-17T16:53:40Z, CPU limit lowered to 10m, last_good_revision 7, new_revision 8, actor unknown."
+    }
+  ],
+  "schema": "answer/v1",
+  "run": {
+    "id": "rec-m3-checkout-01",
+    "mode": "recorded",
+    "agent": "claude",
+    "note": "Recorded run supplied with the course. It was not produced on your machine."
+  },
+  "tokens": {
+    "input": 76841,
+    "output": 1495
+  },
+  "cost_usd": 0.0899,
+  "duration_s": 19,
+  "turns": 6
+}

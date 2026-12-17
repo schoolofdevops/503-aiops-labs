@@ -1,0 +1,73 @@
+{
+  "verdict": "answered",
+  "service": "payment",
+  "value": 142.7,
+  "summary": "Only checkout calls payment: about 142.7 requests in the last hour, per the service graph. Payment had no Kubernetes events in that hour. Four rollouts happened in the shop namespace: cart at 15:52:59Z and 16:30:57Z, and currency at 16:27:21Z and 16:47:50Z. Each one replaced one ReplicaSet with another. Neither cart nor currency shows up as a caller of payment. These events show that something changed. They do not show a cause, and they do not give a last good revision.",
+  "dependencies": [
+    {
+      "service": "checkout",
+      "relation": "caller",
+      "requests": 142.7
+    }
+  ],
+  "recent_changes": [
+    {
+      "service": "cart",
+      "at": "2026-12-17T15:52:59Z",
+      "kind": "rollout",
+      "summary": "Scaled up replica set cart-cdf88ddfd 0->1; scaled down cart-86b6ff9b6c 1->0 at 15:53:04Z"
+    },
+    {
+      "service": "currency",
+      "at": "2026-12-17T16:27:21Z",
+      "kind": "rollout",
+      "summary": "Scaled up replica set currency-57c9f554fb 0->1; scaled down currency-7d7d78447f 1->0 at 16:27:23Z"
+    },
+    {
+      "service": "cart",
+      "at": "2026-12-17T16:30:57Z",
+      "kind": "rollout",
+      "summary": "Scaled up replica set cart-7494fd4755 0->1; scaled down cart-cdf88ddfd 1->0 at 16:31:02Z"
+    },
+    {
+      "service": "currency",
+      "at": "2026-12-17T16:47:50Z",
+      "kind": "rollout",
+      "summary": "Scaled up replica set currency-56cfbdc86d 0->1; scaled down currency-57c9f554fb 1->0 at 16:48:27Z. (An earlier currency rollout at 15:48:42Z sits at the edge of the window.)"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "e1",
+      "kind": "metric",
+      "query": "sum by (client) (increase(traces_service_graph_request_total{server=\"payment\"}[1h]))",
+      "finding": "One client only: checkout, about 142.70 requests in 1h."
+    },
+    {
+      "id": "e2",
+      "kind": "event",
+      "query": "sum by (object_reason, object_regarding_name) (count_over_time({service_name=\"unknown_service\", k8s_namespace_name=\"shop\"} | json [1h]))",
+      "finding": "Events in shop are only for cart and currency (ScalingReplicaSet, Scheduled, Pulled, Created, Started, Killing). None for payment or checkout."
+    },
+    {
+      "id": "e3",
+      "kind": "event",
+      "query": "sum by (object_metadata_creationTimestamp, object_regarding_name, object_note) (count_over_time({service_name=\"unknown_service\", k8s_namespace_name=\"shop\"} | json | object_reason=\"ScalingReplicaSet\" [1h]))",
+      "finding": "Rollouts: currency at 15:48:42Z, cart at 15:52:59Z, currency at 16:27:21Z, cart at 16:30:57Z and currency at 16:47:50Z. Each one scaled up a new ReplicaSet and scaled down the old one."
+    }
+  ],
+  "schema": "answer/v1",
+  "run": {
+    "id": "rec-m3-http-01",
+    "mode": "recorded",
+    "agent": "claude",
+    "note": "Recorded run supplied with the course. It was not produced on your machine."
+  },
+  "tokens": {
+    "input": 68487,
+    "output": 2462
+  },
+  "cost_usd": 0.1697,
+  "duration_s": 24,
+  "turns": 6
+}

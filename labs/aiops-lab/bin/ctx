@@ -80,7 +80,7 @@ def changes(args):
                 continue
             c = json.loads(line)
             if when(c["ts"]) >= since and (service is None or c["service"] == service):
-                rows.append({k: c[k] for k in ("ts", "service", "kind", "summary", "last_good_revision", "new_revision", "actor") if k in c})
+                rows.append({k: c[k] for k in ("ts", "service", "kind", "summary", "last_good_revision", "rolled_back_from", "new_revision", "actor") if k in c})
     rows.sort(key=lambda c: c["ts"], reverse=True)
     out({"window_minutes": minutes, "count": len(rows), "changes": rows})
 

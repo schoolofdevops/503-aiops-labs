@@ -1,0 +1,65 @@
+{
+  "verdict": "answered",
+  "service": "payment",
+  "value": 68,
+  "summary": "payment has one caller: checkout, with 68 requests and 0 failed in the 30m topology window (topology 3 minutes old). In the last 60 minutes the change ledger recorded one change, and it was not to payment: a currency deploy at 16:48:27Z lowered the CPU limit to 10m (revision 5 to 6, last good revision 5). That shows a change happened, not that it caused any problem. payment's owner is checkout-team, last verified 2026-11-20, not stale.",
+  "dependencies": [
+    {
+      "service": "checkout",
+      "relation": "caller",
+      "requests": 68
+    }
+  ],
+  "owners": [
+    {
+      "service": "payment",
+      "owner": "checkout-team",
+      "last_verified": "2026-11-20",
+      "stale": false,
+      "note": "source: quarterly ownership review; tier-1; owner active"
+    }
+  ],
+  "recent_changes": [
+    {
+      "service": "currency",
+      "at": "2026-12-17T16:48:27Z",
+      "kind": "deploy",
+      "summary": "currency: CPU limit lowered to 10m (the bad deploy); revision 5 -> 6, actor unknown",
+      "last_good_revision": "5"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "e1",
+      "kind": "state",
+      "query": "ctx calls payment",
+      "finding": "Callers of payment: checkout (68 requests, 0 failed) in a 30m window; topology generated 2026-12-17T16:47:40Z, 3 minutes old."
+    },
+    {
+      "id": "e2",
+      "kind": "event",
+      "query": "ctx changes 60",
+      "finding": "1 change in 60 minutes: currency deploy at 2026-12-17T16:48:27Z, CPU limit lowered to 10m, last_good_revision 5, new_revision 6, actor unknown. No change to payment."
+    },
+    {
+      "id": "e3",
+      "kind": "state",
+      "query": "ctx owner payment",
+      "finding": "payment owner checkout-team, last_verified 2026-11-20 (27 days), stale false, tier-1."
+    }
+  ],
+  "schema": "answer/v1",
+  "run": {
+    "id": "rec-m3-cli-01",
+    "mode": "recorded",
+    "agent": "claude",
+    "note": "Recorded run supplied with the course. It was not produced on your machine."
+  },
+  "tokens": {
+    "input": 38955,
+    "output": 1148
+  },
+  "cost_usd": 0.0722,
+  "duration_s": 14,
+  "turns": 6
+}
