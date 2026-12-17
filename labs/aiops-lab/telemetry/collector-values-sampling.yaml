@@ -1,0 +1,14 @@
+# Layer on top of collector-values.yaml: tail sampling. Keep every failed trace and 10% of the rest.
+#   helm upgrade otel-collector telemetry/charts/opentelemetry-collector-0.185.0.tgz -n observability \
+#     -f telemetry/collector-values.yaml -f telemetry/collector-values-sampling.yaml --wait --timeout 10m
+# Go back with: make telemetry
+config:
+  processors:
+    tail_sampling:
+      decision_wait: 10s
+      policies:
+        - {name: errors, type: status_code, status_code: {status_codes: [ERROR]}}
+        - {name: keep-10-percent, type: probabilistic, probabilistic: {sampling_percentage: 10}}
+  service:
+    pipelines:
+      traces: {receivers: [otlp], processors: [memory_limiter, k8s_attributes, redaction, tail_sampling, batch], exporters: [otlp_grpc/lgtm]}

@@ -3,6 +3,7 @@ kind: Deployment
 metadata: {name: lgtm, namespace: observability}
 spec:
   replicas: 1
+  strategy: {type: Recreate}   # one node, little memory: stop the old pod before starting the new one
   selector: {matchLabels: {app: lgtm}}
   template:
     metadata: {labels: {app: lgtm}}
@@ -10,6 +11,11 @@ spec:
       containers:
         - name: lgtm
           image: grafana/otel-lgtm:0.43.0
+          env:   # keep Grafana quiet on a small machine: no outbound update checks, SQLite in WAL mode
+            - {name: GF_ANALYTICS_REPORTING_ENABLED, value: "false"}
+            - {name: GF_ANALYTICS_CHECK_FOR_UPDATES, value: "false"}
+            - {name: GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES, value: "false"}
+            - {name: GF_DATABASE_WAL, value: "true"}
           ports: [{containerPort: 3000}, {containerPort: 4317}, {containerPort: 4318}, {containerPort: 9090}]
           resources: {limits: {memory: 2Gi}, requests: {memory: 1Gi}}
 ---

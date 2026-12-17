@@ -1,0 +1,13 @@
+# The namespace for the telemetry stack, and the name the shop already exports to.
+# The shop's pods send OTLP to "otel-collector" (OTEL_COLLECTOR_NAME) in their own namespace.
+# This ExternalName service points that name at the Collector in the observability namespace.
+apiVersion: v1
+kind: Namespace
+metadata: {name: observability}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: otel-collector, namespace: shop}
+spec:
+  type: ExternalName
+  externalName: otel-collector.observability.svc.cluster.local

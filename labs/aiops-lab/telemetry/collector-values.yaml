@@ -1,21 +1,39 @@
-# Chart opentelemetry-collector 0.185.0, image otelcol-k8s 0.167.0
+# OpenTelemetry Collector for the shop. Chart opentelemetry-collector 0.185.0, image otelcol-k8s 0.167.0.
+# Install it with: make telemetry
 fullnameOverride: otel-collector
 mode: deployment
 image: {repository: otel/opentelemetry-collector-k8s, tag: "0.167.0"}
 command: {name: otelcol-k8s}
 presets:
-  kubernetesAttributes: {enabled: true}
-  kubernetesEvents: {enabled: true}
+  kubernetesAttributes: {enabled: true}   # adds k8s.pod.name, k8s.deployment.name ... to every signal
+  kubernetesEvents: {enabled: true}       # turns Kubernetes events into log records
 resources: {limits: {memory: 256Mi}}
+# A small laptop can be too busy to answer the default 1-second health probe. Give it room.
+livenessProbe: {httpGet: {port: 13133}, initialDelaySeconds: 10, periodSeconds: 20, timeoutSeconds: 10, failureThreshold: 6}
+readinessProbe: {httpGet: {port: 13133}, initialDelaySeconds: 5, periodSeconds: 10, timeoutSeconds: 10, failureThreshold: 6}
 config:
   exporters:
-    otlp/lgtm:
+    otlp_grpc/lgtm:
       endpoint: lgtm.observability:4317
       tls: {insecure: true}
   processors:
     batch: {}
+    # Secrets and personal data are removed here, before anything is stored or read by a person or an agent.
+    redaction:
+      allow_all_keys: true
+      blocked_key_patterns: [".*email.*", ".*card_number.*", ".*card_cvv.*", ".*password.*", ".*token.*"]
+      blocked_values:
+        - "[0-9]{4}-[0-9]{4}-[0-9]{4}-[0-9]{4}"     # card numbers
+        - "sk-[A-Za-z0-9]{16,}"                      # API keys that start with sk-
+        - "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[a-z]{2,}"   # email addresses
+      summary: info
+    # Cardinality control: the one edit of Part B. Today it deletes a key that no metric carries.
+    # Replace the key with the attribute you find, then run: make telemetry
+    attributes/metrics:
+      actions:
+        - {key: unused.attribute, action: delete}
   service:
     pipelines:
-      traces:  {receivers: [otlp], processors: [memory_limiter, k8s_attributes, batch], exporters: [otlp/lgtm]}
-      metrics: {receivers: [otlp], processors: [memory_limiter, k8s_attributes, batch], exporters: [otlp/lgtm]}
-      logs:    {receivers: [otlp, k8sobjects], processors: [memory_limiter, k8s_attributes, batch], exporters: [otlp/lgtm]}
+      traces:  {receivers: [otlp], processors: [memory_limiter, k8s_attributes, redaction, batch], exporters: [otlp_grpc/lgtm]}
+      metrics: {receivers: [otlp], processors: [memory_limiter, k8s_attributes, attributes/metrics, batch], exporters: [otlp_grpc/lgtm]}
+      logs:    {receivers: [otlp, k8sobjects], processors: [memory_limiter, k8s_attributes, redaction, batch], exporters: [otlp_grpc/lgtm]}

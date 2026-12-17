@@ -1,0 +1,141 @@
+{
+  "checks": [
+    {
+      "id": "pods-ready",
+      "describe": "the LGTM pod and the Collector pod are ready",
+      "run": "cd labs/aiops-lab && make grafana >/dev/null && bin/check-m2",
+      "assert": {
+        "contains": "PASS  LGTM pod and Collector pod ready"
+      },
+      "weight": 2,
+      "hint": "Run kubectl get pods -n observability. If a pod is Pending or restarting, the container VM is short of memory or CPU: close other containers and run make telemetry again.",
+      "needs": "live"
+    },
+    {
+      "id": "metric-cart-errors",
+      "describe": "the error-rate metric counted failed cart spans",
+      "run": "cd labs/aiops-lab && make grafana >/dev/null && bin/check-m2",
+      "assert": {
+        "contains": "PASS  metric: cart error spans counted"
+      },
+      "weight": 2,
+      "hint": "Trip bin/fault cartFailure 100% with make load USERS=2 running, wait two minutes, then bin/tq error-rate. If it stays 0, check make grafana is running.",
+      "needs": "live"
+    },
+    {
+      "id": "trace-failing-cart",
+      "describe": "a failing cart trace exists in Tempo",
+      "run": "cd labs/aiops-lab && make grafana >/dev/null && bin/check-m2",
+      "assert": {
+        "contains": "PASS  trace: a failing cart trace exists"
+      },
+      "weight": 2,
+      "hint": "bin/tq failing-trace cart. Needs cartFailure on and some orders (make load USERS=2) in the last hour.",
+      "needs": "live"
+    },
+    {
+      "id": "log-cart-error",
+      "describe": "the cart wrote an error line to Loki",
+      "run": "cd labs/aiops-lab && make grafana >/dev/null && bin/check-m2",
+      "assert": {
+        "contains": "PASS  log: the cart wrote an error or failure line"
+      },
+      "weight": 1,
+      "hint": "bin/tq logs <trace id> with the id from bin/tq failing-trace cart. Loki labels the service as service_name.",
+      "needs": "live"
+    },
+    {
+      "id": "event-rollout",
+      "describe": "a Kubernetes rollout event was recorded",
+      "run": "cd labs/aiops-lab && make grafana >/dev/null && bin/check-m2",
+      "assert": {
+        "contains": "PASS  event: a Kubernetes rollout event for the shop was recorded"
+      },
+      "weight": 2,
+      "hint": "Run kubectl rollout restart deployment/currency, wait a minute, then bin/tq events 10. The Collector's k8sobjects receiver turns events into logs.",
+      "needs": "live"
+    },
+    {
+      "id": "cardinality-fixed",
+      "describe": "evals/cardinality.json has before, overflow and a lower after",
+      "run": "cd labs/aiops-lab && make grafana >/dev/null && bin/check-m2",
+      "assert": {
+        "contains": "PASS  cardinality:"
+      },
+      "weight": 3,
+      "hint": "Part B: bin/tq series demo_cart_get_cart_latency_seconds_bucket --save before|overflow|after. After the Collector edit and make telemetry, wait two minutes before measuring after."
+    },
+    {
+      "id": "collector-drops-attribute",
+      "describe": "the Collector config drops demo.cart.trace_id",
+      "run": "grep -n 'demo.cart.trace_id' labs/aiops-lab/telemetry/collector-values.yaml",
+      "assert": {
+        "contains": "demo.cart.trace_id"
+      },
+      "weight": 2,
+      "hint": "Edit the processor attributes/metrics in telemetry/collector-values.yaml: replace unused.attribute with demo.cart.trace_id, then make telemetry."
+    },
+    {
+      "id": "export-rows",
+      "describe": "the Parquet export holds metric rows",
+      "run": "cd labs/aiops-lab && make grafana >/dev/null && bin/check-m2",
+      "assert": {
+        "contains": "PASS  export:"
+      },
+      "weight": 2,
+      "hint": "make export-window MINUTES=20, then duckdb -c \"select count(*) from 'data/exports/*/metrics.parquet'\" from labs/aiops-lab."
+    },
+    {
+      "id": "agent-answer-cart",
+      "describe": "the agent's answer names the cart service",
+      "run": "cd labs/aiops-lab && make grafana >/dev/null && bin/check-m2",
+      "assert": {
+        "contains": "PASS  agent answer names the cart service"
+      },
+      "weight": 3,
+      "hint": "Run bin/operator \"which service has the highest error rate right now?\" with cartFailure on and load running. Or read runs/recorded/m2-cartFailure/answer.json."
+    },
+    {
+      "id": "tool-calls-logged",
+      "describe": "every tool call is logged in tool-calls.jsonl",
+      "run": "cd labs/aiops-lab && make grafana >/dev/null && bin/check-m2",
+      "assert": {
+        "contains": "PASS  every tool call is logged"
+      },
+      "weight": 2,
+      "hint": "runs/<run>/tool-calls.jsonl is written by the hook in operator/hooks/post-tool.py. Check that the run used bin/operator, not claude directly."
+    },
+    {
+      "id": "no-secret-in-tool-results",
+      "describe": "no card number, email or key in any logged tool result",
+      "run": "cd labs/aiops-lab && make grafana >/dev/null && bin/check-m2",
+      "assert": {
+        "contains": "PASS  no card number, email or key in any logged tool result"
+      },
+      "weight": 4,
+      "hint": "grep -E '4432-8015|@example.com' runs/<run>/tool-calls.jsonl must print nothing. If it prints a line, the redaction rules in govern/redaction.json or telemetry/collector-values.yaml missed it."
+    },
+    {
+      "id": "flags-off",
+      "describe": "every flag is back to off",
+      "run": "cd labs/aiops-lab && bin/fault list | awk '$2 != \"off\"' | wc -l",
+      "assert": {
+        "matches": "^\\s*0\\s*$"
+      },
+      "weight": 1,
+      "needs": "live",
+      "hint": "bin/fault list, then bin/fault clear."
+    },
+    {
+      "id": "bridge-service",
+      "describe": "the shop's otel-collector name points at the Collector",
+      "run": "kubectl get svc otel-collector -n shop -o jsonpath='{.spec.externalName}'",
+      "assert": {
+        "contains": "otel-collector.observability"
+      },
+      "weight": 1,
+      "needs": "live",
+      "hint": "make telemetry applies telemetry/base.yaml, which creates the ExternalName service."
+    }
+  ]
+}

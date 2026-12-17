@@ -1,0 +1,69 @@
+{
+  "checks": [
+    {
+      "id": "collector-components-tail-sampling",
+      "describe": "the Collector build includes tail_sampling",
+      "run": "kubectl exec -n observability deploy/otel-collector -- /otelcol-k8s components",
+      "assert": {
+        "contains": "tail_sampling"
+      },
+      "weight": 2,
+      "needs": "live",
+      "hint": "Section 3: kubectl exec into the otel-collector deployment and run /otelcol-k8s components."
+    },
+    {
+      "id": "collector-has-no-kafka",
+      "describe": "the Collector build has no Kafka component",
+      "run": "kubectl exec -n observability deploy/otel-collector -- /otelcol-k8s components",
+      "assert": {
+        "absent": "kafka"
+      },
+      "weight": 2,
+      "needs": "live",
+      "hint": "Section 3: the otelcol-k8s build has no kafka exporter or receiver. If kafka appears, the image was changed."
+    },
+    {
+      "id": "tempo-generates-span-metrics",
+      "describe": "Tempo's metrics generator computes span metrics",
+      "run": "kubectl exec -n observability deploy/lgtm -- grep -n metrics_generator /otel-lgtm/tempo-config.yaml",
+      "assert": {
+        "contains": "metrics_generator"
+      },
+      "weight": 1,
+      "needs": "live",
+      "hint": "Section 4: the file /otel-lgtm/tempo-config.yaml in the lgtm pod."
+    },
+    {
+      "id": "tsdb-names-span-metrics",
+      "describe": "the series statistics list a span-metrics histogram",
+      "run": "cd labs/aiops-lab && make grafana >/dev/null && bin/tq tsdb",
+      "assert": {
+        "contains": "traces_spanmetrics"
+      },
+      "weight": 2,
+      "needs": "live",
+      "hint": "Section 1: bin/tq tsdb needs make grafana and some traffic (make orders)."
+    },
+    {
+      "id": "kafka-design-file",
+      "describe": "the two-tier Kafka design file is in the repository",
+      "run": "cat labs/aiops-lab/telemetry/kafka-buffered.example.yaml",
+      "assert": {
+        "contains": "kafka/traces"
+      },
+      "weight": 1,
+      "hint": "Section 5: telemetry/kafka-buffered.example.yaml."
+    },
+    {
+      "id": "cost-window-rows",
+      "describe": "the cost window export has log rows",
+      "run": "cd labs/aiops-lab && make grafana >/dev/null && make export-window MINUTES=15 NAME=cost-window >/dev/null && duckdb -csv -noheader -c \"SELECT count(*) FROM 'data/exports/cost-window/logs.parquet'\"",
+      "assert": {
+        "matches": "[1-9][0-9]*"
+      },
+      "weight": 2,
+      "needs": "live",
+      "hint": "Section 6: make export-window MINUTES=15 NAME=cost-window, then count the rows with DuckDB. Needs some traffic: make orders."
+    }
+  ]
+}

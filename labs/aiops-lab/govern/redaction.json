@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "note": "Patterns removed from every tool result before the model sees it. The Collector removes the same kinds of values at the source (telemetry/collector-values.yaml); this file is the second layer, at the agent.",
+  "patterns": [
+    {"name": "card_number", "regex": "\\b\\d{4}[- ]\\d{4}[- ]\\d{4}[- ]\\d{4}\\b"},
+    {"name": "email", "regex": "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}"},
+    {"name": "api_key", "regex": "\\bsk-[A-Za-z0-9_-]{16,}"},
+    {"name": "bearer_token", "regex": "(?i)bearer\\s+[A-Za-z0-9._~+/=-]{16,}"}
+  ]
+}

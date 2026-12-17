@@ -1,0 +1,25 @@
+{
+  "checks": [
+    {
+      "id": "values-16gb-exists",
+      "describe": "the 16 GB values file enables ad and recommendation",
+      "run": "cat labs/aiops-lab/shop/values-16gb.yaml",
+      "assert": {
+        "contains": "recommendation"
+      },
+      "weight": 1,
+      "hint": "shop/values-16gb.yaml layers on top of values-slim.yaml."
+    },
+    {
+      "id": "tq-promql-works",
+      "describe": "bin/tq promql answers with a number",
+      "run": "cd labs/aiops-lab && make grafana >/dev/null && bin/tq promql 'count(traces_spanmetrics_calls_total)'",
+      "assert": {
+        "matches": "\\d"
+      },
+      "weight": 1,
+      "needs": "live",
+      "hint": "Optional section 2: make grafana, then bin/tq promql '<expression>'."
+    }
+  ]
+}

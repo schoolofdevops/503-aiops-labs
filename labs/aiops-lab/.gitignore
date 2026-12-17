@@ -1,3 +1,8 @@
 runs/*
 !runs/recorded/
 evals/
+operator/agent.env
+operator/*.token
+operator/kubeconfig
+data/*
+!data/seed/

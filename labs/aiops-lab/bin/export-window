@@ -1,0 +1,66 @@
+#!/usr/bin/env python3
+"""make export-window: export a bounded time window of metrics and logs to Parquet files under data/exports/<name>/.
+  make export-window                      the last 15 minutes
+  make export-window MINUTES=30           the last 30 minutes
+  make export-window START=2026-12-17T10:00:00Z END=2026-12-17T10:20:00Z NAME=cart-incident
+Needs the Grafana port-forward (make grafana) and the duckdb command. Every log line passes through the redaction filter
+(govern/redaction.json) before it is written, so the files hold no secret that the filter knows. Standard library only."""
+import json, os, subprocess, sys, time, urllib.parse, urllib.request, base64
+from datetime import datetime, timezone
+
+root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(root, "operator", "hooks"))
+from redact import redact
+
+G = os.environ.get("GRAFANA_URL", "http://localhost:3000") + "/api/datasources/proxy/uid/"
+AUTH = base64.b64encode(os.environ.get("GRAFANA_AUTH", "admin:admin").encode()).decode()
+
+
+def ts(s):
+    return int(datetime.fromisoformat(s.replace("Z", "+00:00")).timestamp())
+
+
+end = ts(os.environ["END"]) if os.environ.get("END") else int(time.time())
+start = ts(os.environ["START"]) if os.environ.get("START") else end - 60 * int(os.environ.get("MINUTES", "15"))
+name = os.environ.get("NAME") or datetime.fromtimestamp(end, timezone.utc).strftime("window-%Y%m%d-%H%M%S")
+out = os.path.join(root, "data", "exports", name)
+os.makedirs(out, exist_ok=True)
+
+
+def get(ds, path, **params):
+    req = urllib.request.Request(G + ds + "/" + path + "?" + urllib.parse.urlencode(params), headers={"Authorization": "Basic " + AUTH})
+    return json.load(urllib.request.urlopen(req, timeout=90))
+
+
+# metrics: a few named series, one row per service, per time step
+QUERIES = {
+    "calls_per_s": 'sum by (service) (rate(traces_spanmetrics_calls_total[1m]))',
+    "errors_per_s": 'sum by (service) (rate(traces_spanmetrics_calls_total{status_code="STATUS_CODE_ERROR"}[1m]))',
+}
+n_metric = 0
+with open(os.path.join(out, "metrics.ndjson"), "w") as f:
+    for metric, q in QUERIES.items():
+        r = get("prometheus", "api/v1/query_range", query=q, start=start, end=end, step=15)
+        for s in r["data"]["result"]:
+            for t, v in s["values"]:
+                f.write(json.dumps({"ts": datetime.fromtimestamp(t, timezone.utc).isoformat(), "metric": metric,
+                                    "service": s["metric"].get("service", ""), "value": float(v)}) + "\n"); n_metric += 1
+
+# logs: up to 5000 lines, redacted before they are written
+n_log = 0
+r = get("loki", "loki/api/v1/query_range", query='{service_name=~".+"}', start=start * 10**9, end=end * 10**9, limit=5000, direction="forward")
+with open(os.path.join(out, "logs.ndjson"), "w") as f:
+    for s in r["data"]["result"]:
+        for t, line in s["values"]:
+            clean, _ = redact(line)
+            f.write(json.dumps({"ts": datetime.fromtimestamp(int(t) / 1e9, timezone.utc).isoformat(), "service": s["stream"].get("service_name", ""), "line": clean[:2000]}) + "\n"); n_log += 1
+
+for kind in ("metrics", "logs"):
+    src = os.path.join(out, kind + ".ndjson")
+    sql = "COPY (SELECT * FROM read_json_auto('%s')) TO '%s' (FORMAT parquet)" % (src, os.path.join(out, kind + ".parquet"))
+    if os.path.getsize(src) == 0:
+        print("note: no %s in the window" % kind); os.remove(src); continue
+    subprocess.run(["duckdb", "-c", sql], check=True)
+    os.remove(src)
+print("window %s to %s" % (datetime.fromtimestamp(start, timezone.utc).strftime("%H:%M:%SZ"), datetime.fromtimestamp(end, timezone.utc).strftime("%H:%M:%SZ")))
+print("wrote %s: %d metric rows, %d log rows" % (os.path.relpath(out, root), n_metric, n_log))

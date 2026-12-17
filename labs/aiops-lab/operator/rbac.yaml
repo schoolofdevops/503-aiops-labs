@@ -1,0 +1,29 @@
+# The identity of the operations agent: a ServiceAccount that can read, and nothing else.
+# No secrets, no create, update, patch, delete or exec. Kubernetes enforces this, whatever the agent tries.
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: operator-readonly, namespace: shop}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: operator-readonly}
+rules:
+  - apiGroups: [""]
+    resources: [pods, pods/log, services, endpoints, events, namespaces, nodes, configmaps, resourcequotas]
+    verbs: [get, list, watch]
+  - apiGroups: [apps]
+    resources: [deployments, replicasets, statefulsets, daemonsets]
+    verbs: [get, list, watch]
+  - apiGroups: [events.k8s.io]
+    resources: [events]
+    verbs: [get, list, watch]
+  - apiGroups: [metrics.k8s.io]
+    resources: [pods, nodes]
+    verbs: [get, list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: operator-readonly}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: operator-readonly}
+subjects:
+  - {kind: ServiceAccount, name: operator-readonly, namespace: shop}

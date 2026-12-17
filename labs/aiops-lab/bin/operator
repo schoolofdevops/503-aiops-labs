@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+# bin/operator "<question>"   run the operations agent once, read-only, and keep the whole run in runs/<run-id>/.
+# AGENT=codex bin/operator "..." chooses Codex instead of Claude Code. Settings come from operator/agent.env.
+#
+# The run folder holds: prompt.txt, answer.json (checked outside the agent), tool-calls.jsonl (one line per tool call,
+# written by the hook, after secrets were removed), agent-result.json (what the tool printed), settings.json and mcp.json.
+# Limits: MAX_TURNS turns, MAX_BUDGET_USD, TIMEOUT_S seconds. A run that hits one is recorded as failed, not retried.
+set -uo pipefail
+cd "$(dirname "$0")/.."
+ROOT=$PWD
+[ -f operator/agent.env ] && { set -a; . operator/agent.env; set +a; }
+AGENT=${AGENT:-claude}; MODEL=${MODEL:-}; MAX_TURNS=${MAX_TURNS:-12}; TIMEOUT_S=${TIMEOUT_S:-240}; MAX_BUDGET_USD=${MAX_BUDGET_USD:-0.75}
+question=${1:?usage: bin/operator "<question>"}
+command -v "$AGENT" >/dev/null 2>&1 || { echo "FAIL  $AGENT is not installed. Use the recorded run in runs/recorded/ instead." >&2; exit 1; }
+[ -f operator/grafana.token ] || { echo "FAIL  no Grafana token. Run: make operator-setup" >&2; exit 1; }
+[ -f operator/kubeconfig ]    || { echo "FAIL  no read-only kubeconfig. Run: make operator-setup" >&2; exit 1; }
+
+run_id="m2-$(date +%Y%m%d-%H%M%S)"
+dir=runs/$run_id; mkdir -p "$dir"; : > "$dir/tool-calls.jsonl"
+printf '%s\n' "$question" > "$dir/prompt.txt"
+export OPERATOR_RUN_DIR=$ROOT/$dir
+export KUBECONFIG=$ROOT/operator/kubeconfig                       # the agent's kubectl can only read
+export GRAFANA_URL=${GRAFANA_URL:-http://localhost:3000}
+export GRAFANA_SERVICE_ACCOUNT_TOKEN=$(cat operator/grafana.token)
+
+# the MCP server: mcp-grafana, read-only, only the tool groups this module needs
+cat > "$dir/mcp.json" <<JSON
+{"mcpServers": {"grafana": {"command": "uvx",
+  "args": ["mcp-grafana@2.7.0", "--disable-write", "--enabled-tools", "search,datasource,prometheus,loki,tempo"],
+  "env": {"GRAFANA_URL": "$GRAFANA_URL", "GRAFANA_SERVICE_ACCOUNT_TOKEN": "\${GRAFANA_SERVICE_ACCOUNT_TOKEN}"}}}}
+JSON
+# the hooks: refuse before a call, redact and record after it
+cat > "$dir/settings.json" <<JSON
+{"hooks": {
+  "PreToolUse":  [{"matcher": "*", "hooks": [{"type": "command", "command": "python3 $ROOT/operator/hooks/pre-tool.py"}]}],
+  "PostToolUse": [{"matcher": "*", "hooks": [{"type": "command", "command": "python3 $ROOT/operator/hooks/post-tool.py"}]}],
+  "PostToolUseFailure": [{"matcher": "*", "hooks": [{"type": "command", "command": "python3 $ROOT/operator/hooks/post-tool.py"}]}]}}
+JSON
+
+start=$SECONDS
+echo "run $run_id: asking $AGENT (up to $MAX_TURNS turns, $TIMEOUT_S s)..."
+case "$AGENT" in
+  claude)
+    args=(-p "$question" --output-format json --json-schema "$(jq -c 'del(."$schema")' operator/answer.schema.json)"
+          --settings "$ROOT/$dir/settings.json" --mcp-config "$ROOT/$dir/mcp.json" --strict-mcp-config
+          --tools "" --allowedTools "mcp__grafana" --permission-mode dontAsk
+          --max-turns "$MAX_TURNS" --max-budget-usd "$MAX_BUDGET_USD" --setting-sources project,local)
+    [ -n "$MODEL" ] && args+=(--model "$MODEL")
+    ( cd operator && claude "${args[@]}" ) >"$ROOT/$dir/agent-result.json" 2>"$ROOT/$dir/agent-stderr.txt" </dev/null & ;;
+  codex)
+    echo "codex: tool calls are read from its event stream; the redaction hook does not run (see the lab note)." >&2
+    ( cd operator && codex exec --json --skip-git-repo-check --sandbox read-only \
+        --output-schema answer.schema.json -o "$ROOT/$dir/last-message.json" ${MODEL:+-m "$MODEL"} "$question" ) >"$ROOT/$dir/agent-result.json" 2>"$ROOT/$dir/agent-stderr.txt" </dev/null & ;;
+  *) echo "AGENT must be claude or codex" >&2; exit 2 ;;
+esac
+pid=$!
+( sleep "$TIMEOUT_S"; kill "$pid" 2>/dev/null; pkill -P "$pid" 2>/dev/null ) & dog=$!
+wait "$pid"; rc=$?
+kill "$dog" 2>/dev/null; wait "$dog" 2>/dev/null
+secs=$((SECONDS - start))
+
+python3 - "$dir" "$AGENT" "$rc" "$secs" "$run_id" <<'PY'
+import json, sys, os
+d, agent, rc, secs, run_id = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5]
+out, answer = {}, None
+try:
+    raw = open(os.path.join(d, "agent-result.json")).read()
+    if agent == "claude":
+        out = json.loads(raw); answer = out.get("structured_output")
+    else:
+        for line in raw.splitlines():
+            try: ev = json.loads(line)
+            except ValueError: continue
+            out = ev if ev.get("type") == "turn.completed" else out
+        answer = json.load(open(os.path.join(d, "last-message.json")))
+except Exception as e:
+    print("note: could not read the agent result:", e)
+usage = out.get("usage", {}) or {}
+tokens = {"input": (usage.get("input_tokens", 0) or 0) + (usage.get("cache_creation_input_tokens", 0) or 0) + (usage.get("cache_read_input_tokens", 0) or 0),
+          "output": usage.get("output_tokens", 0) or 0}
+if answer is None:
+    print("FAIL  no valid answer (exit code %d). Last message: %s" % (rc, str(out.get("result", ""))[:200])); sys.exit(0)
+answer = dict(answer)
+answer.update({"schema": "answer/v1", "run": {"id": run_id, "mode": "live", "agent": agent}, "tokens": tokens,
+               "cost_usd": round(out.get("total_cost_usd", 0) or 0, 4), "duration_s": secs, "turns": out.get("num_turns")})
+json.dump(answer, open(os.path.join(d, "answer.json"), "w"), indent=2)
+PY
+if [ -f "$dir/answer.json" ]; then
+  python3 operator/validate_answer.py "$dir/answer.json" | sed 's/^/answer check: /'
+  calls=$(grep -c '"seq"' "$dir/tool-calls.jsonl" || true); denied=$(grep -c '"denied"' "$dir/tool-calls.jsonl" || true)
+  red=$(jq -s 'map(.redacted // 0) | add // 0' "$dir/tool-calls.jsonl")
+  echo "tool calls: $calls, refused: $denied, values redacted before the model saw them: $red"
+  jq -r '"verdict: \(.verdict)   service: \(.service // "-")   value: \(.value // "-")\ncost: $\(.cost_usd)   tokens in/out: \(.tokens.input)/\(.tokens.output)   time: \(.duration_s) s"' "$dir/answer.json"
+  echo "run folder: $dir"
+else
+  echo "run folder: $dir (no answer.json; read agent-stderr.txt)"; exit 1
+fi

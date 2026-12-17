@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# make check-m2: read-only. Reads the telemetry stack, evals/cardinality.json, data/exports and the latest agent run.
+# Prints PASS or FAIL per line. It never trips a fault, restarts anything or calls a model.
+# Needs the Grafana port-forward (make grafana) for the telemetry lines.
+cd "$(dirname "$0")/.."
+bad=0
+ok()   { echo "PASS  $1"; }
+fail() { echo "FAIL  $1"; bad=1; }
+G=${GRAFANA_URL:-http://localhost:3000}/api/datasources/proxy/uid
+A=${GRAFANA_AUTH:-admin:admin}
+get() { local ds=$1 p=$2; shift 2; curl -s -m 60 -u "$A" --get "$G/$ds/$p" "$@"; }
+now=$(date +%s); since=$((now - ${WINDOW_MIN:-60} * 60))
+
+ready=$(kubectl get pods -n observability --no-headers 2>/dev/null | grep -c ' 1/1 ')
+[ "$ready" -ge 2 ] && ok "LGTM pod and Collector pod ready" || fail "observability pods not ready (kubectl get pods -n observability, make telemetry)"
+
+n=$(get prometheus api/v1/query --data-urlencode 'query=sum(increase(traces_spanmetrics_calls_total{service="cart",status_code="STATUS_CODE_ERROR"}['"${WINDOW_MIN:-60}"'m]))' | jq -r '.data.result[0].value[1] // "0"')
+awk -v n="$n" 'BEGIN{exit !(n>0)}' && ok "metric: cart error spans counted ($n in the window)" || fail "metric: no cart error spans in the last ${WINDOW_MIN:-60} minutes (trip cartFailure and place orders)"
+
+t=$(get tempo api/search --data-urlencode 'q={status=error && resource.service.name="cart"}' --data-urlencode "start=$since" --data-urlencode "end=$now" --data-urlencode limit=1 | jq -r '.traces[0].traceID // empty')
+[ -n "$t" ] && ok "trace: a failing cart trace exists ($t)" || fail "trace: no failing cart trace in the window"
+
+l=$(get loki loki/api/v1/query_range --data-urlencode 'query={service_name="cart"} |~ "(?i)error|fail"' --data-urlencode "start=${since}000000000" --data-urlencode limit=1 | jq -r '.data.result | length')
+[ "${l:-0}" -ge 1 ] && ok "log: the cart wrote an error or failure line" || fail "log: no cart error line in the window"
+
+e=$(get loki loki/api/v1/query_range --data-urlencode 'query={service_name=~".+"} |~ "ScalingReplicaSet|Scheduled"' --data-urlencode "start=${since}000000000" --data-urlencode limit=1 | jq -r '.data.result | length')
+[ "${e:-0}" -ge 1 ] && ok "event: a Kubernetes rollout event for the shop was recorded" || fail "event: no rollout event in the window (kubectl rollout restart deployment/currency -n shop)"
+
+F=evals/cardinality.json
+if [ -f "$F" ] && jq -e '.before > 0 and .overflow > .before and .after < .overflow' "$F" >/dev/null 2>&1; then
+  ok "cardinality: $(jq -r '"\(.before) series, \(.overflow) with the flag, \(.after) after the fix"' "$F")"
+else fail "cardinality: evals/cardinality.json needs before, overflow and after, with after lower than overflow (bin/tq series <metric> --save before|overflow|after)"; fi
+
+rows=$(duckdb -noheader -list -c "select count(*) from 'data/exports/*/metrics.parquet'" 2>/dev/null | tail -1)
+[ "${rows:-0}" -gt 0 ] 2>/dev/null && ok "export: $rows metric rows in data/exports" || fail "export: no Parquet file in data/exports (make export-window)"
+
+run=$(ls -dt runs/m2-*/ 2>/dev/null | head -1)
+if [ -z "$run" ]; then
+  run=runs/recorded/m2-cartFailure/; mark=" (recorded run)"
+else mark=""; fi
+if [ -f "${run}answer.json" ] && [ "$(jq -r '.service // ""' "${run}answer.json")" = cart ] && [ "$(jq -r '.verdict' "${run}answer.json")" = answered ]; then
+  ok "agent answer names the cart service$mark"
+else fail "agent answer missing or wrong service (bin/operator \"which service has the highest error rate right now?\")"; fi
+if [ -f "${run}tool-calls.jsonl" ] && [ "$(grep -c '"seq"' "${run}tool-calls.jsonl")" -ge 1 ]; then
+  ok "every tool call is logged: $(grep -c '"seq"' "${run}tool-calls.jsonl") calls$mark"
+else fail "no tool-calls.jsonl for the latest run"; fi
+if [ -f "${run}tool-calls.jsonl" ] && ! grep -Eq '[0-9]{4}-[0-9]{4}-[0-9]{4}-[0-9]{4}|@example\.com|sk-[A-Za-z0-9]{16,}' "${run}tool-calls.jsonl"; then
+  ok "no card number, email or key in any logged tool result$mark"
+else fail "a secret pattern appears in the tool-call log"; fi
+exit $bad

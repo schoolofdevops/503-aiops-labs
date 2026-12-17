@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# bin/tq: saved queries against the telemetry stack, through Grafana on localhost:3000 (make grafana).
+#   bin/tq error-rate              failed server-side requests per second, by service (metrics, from Tempo's span metrics)
+#   bin/tq failing-trace [service] the newest failing trace, and the spans that failed (traces)
+#   bin/tq logs <trace_id>         the log lines that carry that trace id (logs)
+#   bin/tq events [minutes]        Kubernetes events from the last N minutes (events, as logs)
+#   bin/tq series <metric>         how many time series a metric has right now (cardinality)
+#   bin/tq traces [minutes]        how many front-door traces Tempo stored in the last N minutes (default 2)
+#   bin/tq labels <metric>         each label of that metric and how many distinct values it has
+#   bin/tq tsdb                    the 5 metrics with the most series, and the 5 labels with the most values
+#   bin/tq promql '<expr>'         any PromQL, one line per series
+# Every one is a plain HTTP call you can read below. Grafana login is admin / admin in this lab.
+set -uo pipefail
+G=${GRAFANA_URL:-http://localhost:3000}/api/datasources/proxy/uid
+AUTH=${GRAFANA_AUTH:-admin:admin}
+get() { local ds=$1 path=$2; shift 2; curl -s -m 60 -u "$AUTH" --get "$G/$ds/$path" "$@"; }
+prom() { get prometheus api/v1/query --data-urlencode "query=$1" | jq -r '.data.result[] | "\(.metric | to_entries | map(select(.key != "__name__") | "\(.key)=\(.value)") | join(" "))\t\(.value[1] | tonumber * 1000 | round / 1000)"'; }
+
+case "${1:-}" in
+  error-rate)
+    prom 'sum by (service) (rate(traces_spanmetrics_calls_total{span_kind="SPAN_KIND_SERVER",status_code="STATUS_CODE_ERROR"}[5m]))' | sort -t$'\t' -k2 -gr | column -t -s$'\t' ;;
+  failing-trace)
+    svc=${2:-}
+    q='{status=error'${svc:+ && resource.service.name=\"$svc\"}'}'
+    get tempo api/search --data-urlencode "q=$q" --data-urlencode limit=1 --data-urlencode "start=$(($(date +%s) - 3600))" --data-urlencode "end=$(date +%s)" | tee /tmp/tq-search.json | jq -r '.traces[0] | "trace id   \(.traceID)\nroot       \(.rootServiceName) \(.rootTraceName)\nduration   \(.durationMs) ms"'
+    id=$(jq -r '.traces[0].traceID // empty' /tmp/tq-search.json)
+    [ -n "$id" ] && get tempo api/traces/"$id" | jq -r '[.batches[] | .resource.attributes as $r | .scopeSpans[].spans[] | {svc: ($r[] | select(.key=="service.name") | .value.stringValue), name, st: (.status.code // 0)}] | map(select(.st == 2)) | .[] | "failed span  \(.svc)  \(.name)"' | head -8 ;;
+  logs)
+    id=${2:?usage: bin/tq logs <trace_id>}
+    get loki loki/api/v1/query_range --data-urlencode "query={service_name=~\".+\"} | trace_id=\"$id\"" --data-urlencode limit=5 \
+      --data-urlencode "start=$(($(date +%s) - 3600))000000000" | jq -r '.data.result[] | .stream.service_name as $s | .values[] | "\($s)\t\(.[1])"' | cut -c1-240 ;;
+  events)
+    m=${2:-10}
+    get loki loki/api/v1/query_range --data-urlencode 'query={service_name="unknown_service", k8s_namespace_name="shop"} | json | line_format "{{.object_reason}}  {{.object_regarding_name}}: {{.object_note}}"' \
+      --data-urlencode "start=$(($(date +%s) - m * 60))000000000" --data-urlencode limit=40 --data-urlencode direction=forward | jq -r '.data.result[].values[] | .[1]' | sort | uniq | cut -c1-200 ;;
+  series)
+    m=${2:?usage: bin/tq series <metric> [--save before|overflow|after]}
+    n=$(get prometheus api/v1/query --data-urlencode "query=count(last_over_time(${m}[1m]))" | jq -r '.data.result[0].value[1] // "0"')
+    echo "$n series of $m had a sample in the last minute"
+    if [ "${3:-}" = "--save" ] && [ -n "${4:-}" ]; then
+      mkdir -p evals; f=evals/cardinality.json; [ -f $f ] || echo '{}' > $f
+      jq --arg k "$4" --argjson n "$n" '.[$k] = $n | .metric = "'"$m"'"' $f > $f.tmp && mv $f.tmp $f; echo "saved $4 = $n in $f"
+    fi ;;
+  traces)
+    m=${2:-2}; now=$(date +%s)
+    n=$(get tempo api/search --data-urlencode 'q={resource.service.name="frontend-proxy" && name="ingress"}' --data-urlencode limit=1000 --data-urlencode "start=$((now - m * 60))" --data-urlencode "end=$now" | jq '.traces | length')
+    echo "$n front-door traces stored in the last $m minutes" ;;
+  labels)
+    m=${2:?usage: bin/tq labels <metric>}
+    for l in $(get prometheus api/v1/labels --data-urlencode "match[]={__name__=~\"${m}.*\"}" | jq -r '.data[]'); do
+      echo "$l	$(get prometheus api/v1/label/$l/values --data-urlencode "match[]={__name__=~\"${m}.*\"}" | jq '.data | length')"
+    done | sort -t$'\t' -k2 -nr | column -t -s$'\t' ;;
+  tsdb)
+    get prometheus api/v1/status/tsdb | jq -r '.data | "metrics with the most series:", (.seriesCountByMetricName[:5][] | "  \(.value)\t\(.name)"), "labels with the most values:", (.labelValueCountByLabelName[:5][] | "  \(.value)\t\(.name)")' ;;
+  promql)
+    prom "${2:?usage: bin/tq promql '<expr>'}" ;;
+  *) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+esac

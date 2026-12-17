@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "answer/v1 (M2 subset)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["verdict", "summary", "evidence"],
+  "properties": {
+    "verdict": {"enum": ["answered", "not_enough_evidence"]},
+    "summary": {"type": "string", "maxLength": 600},
+    "service": {"type": "string", "description": "the service that answers the question"},
+    "value": {"type": "number", "description": "the number behind the answer, in the unit named in the summary"},
+    "evidence": {
+      "type": "array", "minItems": 1, "maxItems": 8,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["id", "kind", "query", "finding"],
+        "properties": {
+          "id": {"type": "string"},
+          "kind": {"enum": ["metric", "log", "trace", "event", "state"]},
+          "query": {"type": "string", "description": "the exact query or call that produced this evidence"},
+          "finding": {"type": "string", "maxLength": 300}
+        }
+      }
+    }
+  }
+}

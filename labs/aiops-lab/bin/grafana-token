@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Creates a read-only (Viewer) Grafana service account and one token for it, and saves the token in
+# operator/grafana.token. The MCP server reads that token. Safe to run again: it makes a fresh token each time.
+# Needs the Grafana port-forward (make grafana). The admin login is only used here, once, to make the token.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+G=${GRAFANA_URL:-http://localhost:3000}
+A=(-s -m 30 -u "${GRAFANA_ADMIN:-admin:admin}" -H 'content-type: application/json')
+id=$(curl "${A[@]}" "$G/api/serviceaccounts/search?query=operator-readonly" | jq -r '.serviceAccounts[]? | select(.name=="operator-readonly") | .id' | head -1)
+if [ -z "$id" ]; then
+  id=$(curl "${A[@]}" -X POST "$G/api/serviceaccounts" -d '{"name":"operator-readonly","role":"Viewer"}' | jq -r .id)
+fi
+[ -n "$id" ] && [ "$id" != null ] || { echo "could not create the service account. Is Grafana up? (make grafana)" >&2; exit 1; }
+tok=$(curl "${A[@]}" -X POST "$G/api/serviceaccounts/$id/tokens" -d "{\"name\":\"operator-$(date +%s)\"}" | jq -r .key)
+[ -n "$tok" ] && [ "$tok" != null ] || { echo "could not create a token" >&2; exit 1; }
+umask 077
+printf '%s\n' "$tok" > operator/grafana.token
+echo "read-only Grafana token saved in operator/grafana.token (role Viewer, service account id $id)"

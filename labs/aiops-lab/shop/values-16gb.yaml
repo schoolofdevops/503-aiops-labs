@@ -1,0 +1,6 @@
+# Layer on top of values-slim.yaml for a machine with 16 GB (container VM of 6 GiB or more):
+#   helm upgrade --install shop shop/charts/opentelemetry-demo-0.43.1.tgz -n shop -f shop/values-slim.yaml -f shop/values-16gb.yaml
+# Switches the ad and recommendation services back on. Kafka and the services that need it stay off.
+components:
+  ad: {enabled: true}
+  recommendation: {enabled: true}

@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# bin/place-orders [N] [PARALLEL]   places N test orders (default 8), PARALLEL at a time (default 4), and counts the replies.
+# A short, bounded burst of traffic: use it instead of the steady load when the machine is small. Needs the port-forward on :8080.
+set -uo pipefail
+cd "$(dirname "$0")/.."
+n=${1:-8}; par=${2:-4}; d=$(mktemp -d); i=0
+while [ "$i" -lt "$n" ]; do
+  for _ in $(seq "$par"); do
+    [ "$i" -lt "$n" ] || break
+    i=$((i + 1)); ( CHECKOUT_OUT="$d/body.$i" TRIES=1 bin/try-checkout >"$d/code.$i" 2>/dev/null ) &
+  done
+  wait
+done
+echo "$n orders placed. HTTP status counts:"
+cat "$d"/code.* | sort | uniq -c | sed 's/^ */  /'
+rm -rf "$d"
