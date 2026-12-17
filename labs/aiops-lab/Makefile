@@ -7,7 +7,8 @@ WAIT := 10m
 USERS := 5
 N := 8
 
-.PHONY: check-tools check-agent cluster prep catch-up-m2 up-shop port-forward load stop fault-payment fault-list fault-clear check-m1 orders operator-setup grafana telemetry telemetry-down export-window check-m2
+.PHONY: check-tools check-agent cluster prep catch-up-m2 up-shop port-forward load stop fault-payment fault-list fault-clear check-m1 orders operator-setup grafana telemetry telemetry-down export-window check-m2 catch-up-m3 topology bad-deploy undo-bad-deploy check-mcp check-m3
+BAD_CPU := 10m
 
 check-tools:    ## each tool and version against the minimum: PASS or FAIL
 	@bin/check-tools
@@ -84,3 +85,25 @@ export-window:  ## export a bounded time window to data/*.parquet. Usage: make e
 
 check-m2:       ## read-only: PASS or FAIL per line. Never trips a fault or calls a model
 	@bin/check-m2
+
+catch-up-m3:    ## the starting state of M3: shop and telemetry running, flags off, Grafana open, the agent's read-only identities made
+	$(MAKE) up-shop
+	bin/fault clear
+	$(MAKE) telemetry
+	$(MAKE) grafana
+	$(MAKE) operator-setup
+
+topology:       ## write context/topology.json from the service-graph metrics (needs make grafana and some traffic)
+	@bin/topology build
+
+bad-deploy:     ## the bad deploy: lower currency's CPU limit through the change ledger. BAD_CPU=10m by default
+	bin/change run currency deploy "currency: CPU limit lowered to $(BAD_CPU) (the bad deploy)" -- kubectl set resources deployment/currency -n shop --limits=cpu=$(BAD_CPU)
+
+undo-bad-deploy: ## roll currency back to the last good revision the ledger recorded, and record the rollback too
+	bin/change run currency rollback "currency: back to the last good revision" -- kubectl rollout undo deployment/currency -n shop --to-revision=$$(bin/change last-good currency)
+
+check-mcp:      ## start mcp-grafana, list its tools and make one read-only query
+	@bin/check-mcp
+
+check-m3:       ## read-only: PASS or FAIL per line. Needs no cluster and never calls a model
+	@bin/check-m3

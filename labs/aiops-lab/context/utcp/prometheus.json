@@ -1,0 +1,21 @@
+{
+  "manual_version": "1.0.0",
+  "utcp_version": "1.0.1",
+  "tools": [
+    {
+      "name": "prometheus_query",
+      "description": "Run one instant PromQL query against the course's Prometheus, through Grafana's read-only data source proxy.",
+      "inputs": {
+        "type": "object",
+        "properties": {"query": {"type": "string", "description": "a PromQL expression"}},
+        "required": ["query"]
+      },
+      "tool_call_template": {
+        "call_template_type": "http",
+        "url": "http://localhost:3000/api/datasources/proxy/uid/prometheus/api/v1/query",
+        "http_method": "GET",
+        "auth": {"auth_type": "basic", "username": "admin", "password": "admin"}
+      }
+    }
+  ]
+}

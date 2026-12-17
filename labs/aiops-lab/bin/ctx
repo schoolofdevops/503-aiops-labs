@@ -1,0 +1,104 @@
+#!/usr/bin/env python3
+"""bin/ctx: the read helper for topology, owners and changes. It only reads. Standard library only.
+
+  ctx calls <service>                who calls the service (from context/topology.json)
+  ctx depends <service>              what the service calls
+  ctx owner <service>                owner from the CMDB, with last_verified and a stale flag
+  ctx changes [minutes] [service]    recorded changes in the last N minutes (default 60), newest first
+
+Every command prints one small JSON document. Exit codes: 0 ok, 1 unknown service, 2 wrong usage,
+3 a context file is missing (build the topology with bin/topology build).
+The agent may run these four commands and nothing else. Writing is bin/ctx-edit, which the agent cannot use."""
+import json, os, sys, datetime as dt
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+CTX = os.path.join(ROOT, "context")
+STALE_DAYS = int(os.environ.get("STALE_DAYS", "180"))
+NOW = dt.datetime.now(dt.timezone.utc)
+
+
+def out(obj, code=0):
+    print(json.dumps(obj, indent=2))
+    sys.exit(code)
+
+
+def load(name):
+    p = os.path.join(CTX, name)
+    if not os.path.exists(p):
+        out({"error": "%s is missing" % name, "hint": "bin/topology build" if name == "topology.json" else "see context/"}, 3)
+    return json.load(open(p))
+
+
+def when(ts):
+    return dt.datetime.strptime(ts, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=dt.timezone.utc)
+
+
+def known(service, topo):
+    nodes = {e["from"] for e in topo["edges"]} | {e["to"] for e in topo["edges"]}
+    return service in nodes or service in load("cmdb.json")["cis"]
+
+
+def edges(kind, service):
+    topo = load("topology.json")
+    if not known(service, topo):
+        out({"error": "unknown service: %s" % service}, 1)
+    mine, other = ("to", "from") if kind == "calls" else ("from", "to")
+    rows = [{"service": e[other], "requests": e["requests"], "failed": e["failed"], "connection_type": e["connection_type"]}
+            for e in topo["edges"] if e[mine] == service]
+    age = int((NOW - when(topo["generated_at"])).total_seconds() // 60)
+    out({"service": service, ("callers" if kind == "calls" else "callees"): rows,
+         "topology_generated_at": topo["generated_at"], "topology_age_minutes": age, "window": topo["window"]})
+
+
+def owner(service):
+    cmdb, teams, cat = load("cmdb.json"), load("teams.json")["teams"], load("catalogue.json")["services"]
+    ci = cmdb["cis"].get(service)
+    if not ci:
+        out({"error": "no CMDB record for %s" % service}, 1)
+    fact = ci["owner"]
+    age = (NOW.date() - dt.date.fromisoformat(fact["last_verified"])).days
+    active = teams.get(fact["value"], {}).get("active", False)
+    reasons = []
+    if not active:
+        reasons.append("owner team %s is not an active team" % fact["value"])
+    if age > STALE_DAYS:
+        reasons.append("last verified %d days ago (limit %d)" % (age, STALE_DAYS))
+    out({"service": service, "owner": fact["value"], "owner_active": active, "last_verified": fact["last_verified"],
+         "age_days": age, "stale": bool(reasons), "stale_reason": "; ".join(reasons), "source": fact["source"],
+         "tier": cat.get(service, {}).get("tier", "unknown")})
+
+
+def changes(args):
+    minutes = int(args[0]) if args else 60
+    service = args[1] if len(args) > 1 else None
+    p = os.path.join(CTX, "changes.jsonl")
+    rows = []
+    if os.path.exists(p):
+        since = NOW - dt.timedelta(minutes=minutes)
+        for line in open(p):
+            if not line.strip():
+                continue
+            c = json.loads(line)
+            if when(c["ts"]) >= since and (service is None or c["service"] == service):
+                rows.append({k: c[k] for k in ("ts", "service", "kind", "summary", "last_good_revision", "new_revision", "actor") if k in c})
+    rows.sort(key=lambda c: c["ts"], reverse=True)
+    out({"window_minutes": minutes, "count": len(rows), "changes": rows})
+
+
+def main(argv):
+    if len(argv) < 2:
+        out({"error": "usage: ctx calls|depends|owner <service> | ctx changes [minutes] [service]"}, 2)
+    cmd, rest = argv[1], argv[2:]
+    try:
+        if cmd in ("calls", "depends") and len(rest) == 1:
+            edges("calls" if cmd == "calls" else "depends", rest[0])
+        elif cmd == "owner" and len(rest) == 1:
+            owner(rest[0])
+        elif cmd == "changes" and len(rest) <= 2:
+            changes(rest)
+    except ValueError:
+        out({"error": "minutes must be a whole number"}, 2)
+    out({"error": "usage: ctx calls|depends|owner <service> | ctx changes [minutes] [service]"}, 2)
+
+
+main(sys.argv)

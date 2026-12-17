@@ -3,7 +3,7 @@ Usage: python3 operator/validate_answer.py answer.json   (exit 0 valid, 1 invali
 import json, os, sys
 
 schema = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "answer.schema.json")))
-TYPES = {"string": str, "number": (int, float), "array": list, "object": dict}
+TYPES = {"string": str, "number": (int, float), "boolean": bool, "array": list, "object": dict}
 
 
 def check(value, sch, path, errors):

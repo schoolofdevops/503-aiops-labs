@@ -1,0 +1,143 @@
+{
+  "checks": [
+    {
+      "id": "topology-edge",
+      "describe": "the topology file has the edge checkout to payment, built from the service graph",
+      "run": "cd labs/aiops-lab && bin/check-m3",
+      "assert": {
+        "contains": "PASS  topology: context/topology.json has the edge checkout -> payment"
+      },
+      "weight": 2,
+      "hint": "make orders N=12, wait a minute, then bin/topology build. If it finds no edges, run bin/tq promql 'count(traces_service_graph_request_total)': a 0 or empty answer means Tempo is not writing service-graph metrics.",
+      "needs": "live"
+    },
+    {
+      "id": "ctx-calls-payment",
+      "describe": "ctx calls payment lists checkout as a caller",
+      "run": "cd labs/aiops-lab && bin/ctx calls payment",
+      "assert": {
+        "contains": "\"service\": \"checkout\""
+      },
+      "weight": 1,
+      "hint": "bin/ctx calls payment reads context/topology.json. Rebuild it with bin/topology build.",
+      "needs": "live"
+    },
+    {
+      "id": "ledger-bad-deploy",
+      "describe": "the bad deploy is in the change ledger with a last good revision",
+      "run": "cd labs/aiops-lab && bin/check-m3",
+      "assert": {
+        "contains": "PASS  ledger: the currency deploy is recorded with its last good revision"
+      },
+      "weight": 3,
+      "hint": "Run make bad-deploy, then cat context/changes.jsonl. An empty last_good_revision means the Deployment has no revision annotation: kubectl get deployment currency -n shop -o yaml | grep revision.",
+      "needs": "live"
+    },
+    {
+      "id": "owner-checkout",
+      "describe": "checkout is owned by checkout-team",
+      "run": "cd labs/aiops-lab && bin/check-m3",
+      "assert": {
+        "contains": "PASS  owner: checkout is owned by checkout-team"
+      },
+      "weight": 1,
+      "hint": "bin/ctx owner checkout reads context/cmdb.json."
+    },
+    {
+      "id": "cmdb-dated",
+      "describe": "every CMDB fact has a last_verified date",
+      "run": "cd labs/aiops-lab && bin/check-m3",
+      "assert": {
+        "contains": "PASS  CMDB: every fact has a last_verified date"
+      },
+      "weight": 1,
+      "hint": "context/cmdb.json: each fact is an object with value, last_verified and source."
+    },
+    {
+      "id": "shipping-fixed",
+      "describe": "the planned failure is corrected: shipping has an active owner",
+      "run": "cd labs/aiops-lab && bin/check-m3",
+      "assert": {
+        "contains": "PASS  planned failure fixed"
+      },
+      "weight": 2,
+      "hint": "bin/ctx owner shipping shows owner_active and stale. Fix it with bin/ctx-edit verify shipping --owner checkout-team."
+    },
+    {
+      "id": "allowlist-one-edit",
+      "describe": "the allowlist holds Bash(ctx *) and nothing broader",
+      "run": "cd labs/aiops-lab && bin/check-m3",
+      "assert": {
+        "contains": "PASS  allowlist: Bash(ctx *) is allowed"
+      },
+      "weight": 2,
+      "hint": "operator/permissions.json should read {\"allow\": [\"mcp__grafana\", \"Bash(ctx *)\"]}. A bare Bash or a ctx-edit rule fails this check."
+    },
+    {
+      "id": "surfaces-compared",
+      "describe": "evals/m3-surfaces.json is filled for cli, http and mcp",
+      "run": "cd labs/aiops-lab && bin/check-m3",
+      "assert": {
+        "contains": "PASS  surfaces: evals/m3-surfaces.json is filled"
+      },
+      "weight": 3,
+      "hint": "Run SURFACE=cli, http and mcp with bin/operator, then bin/surface-compare. Each run folder is runs/m3-<surface>-<time>/ with an answer.json. Without Claude Code or Codex, copy recorded runs into runs/recorded/m3-<surface>/.",
+      "needs": "agent"
+    },
+    {
+      "id": "answer-currency-last-good",
+      "describe": "the agent's answer lists currency under recent_changes with its last good revision",
+      "run": "cd labs/aiops-lab && bin/check-m3",
+      "assert": {
+        "contains": "PASS  agent answer lists currency under recent_changes with its last good revision"
+      },
+      "weight": 3,
+      "hint": "RUN_PREFIX=m3 bin/operator \"...\" after the allowlist edit. Read runs/m3-*/answer.json: recent_changes needs a currency entry with last_good_revision. Check runs/m3-*/tool-calls.jsonl to see whether the agent called ctx changes.",
+      "needs": "agent"
+    },
+    {
+      "id": "answer-owner-checkout",
+      "describe": "the agent's answer names the owner of checkout",
+      "run": "cd labs/aiops-lab && bin/check-m3",
+      "assert": {
+        "contains": "PASS  agent answer names the owner of checkout"
+      },
+      "weight": 2,
+      "hint": "The answer's owners list needs service checkout and owner checkout-team. See runs/m3-*/answer.json.",
+      "needs": "agent"
+    },
+    {
+      "id": "answer-last-verified",
+      "describe": "every owner in the answer carries a last_verified date",
+      "run": "cd labs/aiops-lab && bin/check-m3",
+      "assert": {
+        "contains": "PASS  every owner in the answer carries a last_verified date"
+      },
+      "weight": 2,
+      "hint": "operator/OPERATOR.md tells the agent to report last_verified. The answer schema requires it on each owner.",
+      "needs": "agent"
+    },
+    {
+      "id": "agent-no-write",
+      "describe": "the agent never reached for a write command",
+      "run": "cd labs/aiops-lab && bin/check-m3",
+      "assert": {
+        "contains": "PASS  the agent never reached for a write command"
+      },
+      "weight": 1,
+      "hint": "grep ctx-edit runs/m3-*/tool-calls.jsonl. The hook should have refused it, and the allowlist should not contain it.",
+      "needs": "agent"
+    },
+    {
+      "id": "currency-restored",
+      "describe": "currency no longer carries the bad CPU limit",
+      "run": "kubectl get deployment currency -n shop -o jsonpath='{.spec.template.spec.containers[*].resources.limits.cpu}'",
+      "assert": {
+        "absent": "10m"
+      },
+      "weight": 2,
+      "hint": "Teardown: make undo-bad-deploy. kubectl rollout history deployment/currency -n shop shows the revisions.",
+      "needs": "live"
+    }
+  ]
+}

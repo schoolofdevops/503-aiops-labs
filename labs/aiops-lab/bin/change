@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# bin/change run <service> <kind> "<summary>" -- <command...>   run a change and record it in the change ledger
+# bin/change last-good <service>                                 the last good revision of the latest deploy recorded for it
+# kind is deploy, config or rollback. The ledger is context/changes.jsonl, one JSON object per line.
+# "Last good revision" is the Deployment revision that was running just before the change. It is the revision a rollback
+# returns to. It is "good" in the sense that it was serving before this change; module 8 verifies it before using it.
+set -uo pipefail
+cd "$(dirname "$0")/.."
+NS=${SHOP_NS:-shop}
+LEDGER=context/changes.jsonl
+rev() { kubectl get deployment "$1" -n "$NS" -o jsonpath='{.metadata.annotations.deployment\.kubernetes\.io/revision}'; }
+case "${1:-}" in
+  run)
+    [ $# -ge 5 ] || { echo 'usage: bin/change run <service> <kind> "<summary>" -- <command...>' >&2; exit 2; }
+    svc=$2 kind=$3 summary=$4; shift 4; [ "${1:-}" = "--" ] && shift
+    case "$kind" in deploy|config|rollback) ;; *) echo "kind must be deploy, config or rollback" >&2; exit 2 ;; esac
+    before=$(rev "$svc") || { echo "no deployment $svc in namespace $NS" >&2; exit 1; }
+    "$@" || { echo "the command failed: nothing recorded" >&2; exit 1; }
+    kubectl rollout status deployment/"$svc" -n "$NS" --timeout=3m || echo "note: the rollout did not finish in 3 minutes; recording it anyway" >&2
+    after=$(rev "$svc")
+    [ "$before" != "$after" ] || echo "note: the revision did not change, so this change started no rollout" >&2
+    mkdir -p context
+    ts=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+    jq -nc --arg id "chg-$(date -u +%Y%m%dT%H%M%SZ)-$svc" --arg ts "$ts" --arg svc "$svc" --arg kind "$kind" --arg summary "$summary" \
+      --arg cmd "$*" --arg before "$before" --arg after "$after" --arg actor "${USER:-unknown}" \
+      '{id:$id, ts:$ts, service:$svc, kind:$kind, summary:$summary, command:$cmd, last_good_revision:$before, new_revision:$after, actor:$actor}' >> "$LEDGER"
+    echo "recorded in $LEDGER: $svc $kind, last good revision $before, new revision $after" ;;
+  last-good)
+    [ -f "$LEDGER" ] || { echo "no ledger yet" >&2; exit 1; }
+    jq -rs --arg s "${2:?usage: bin/change last-good <service>}" 'map(select(.service==$s and .kind=="deploy")) | last | .last_good_revision // empty' "$LEDGER" ;;
+  *) sed -n '2,6p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+esac

@@ -1,0 +1,55 @@
+#!/usr/bin/env python3
+"""bin/surface-compare: read the latest run of each tool surface (runs/m3-cli-*, m3-http-*, m3-mcp-*), print one table
+and write evals/m3-surfaces.json. It never calls a model. Numbers come from each run's answer.json and tool-calls.jsonl.
+
+  tokens in/out   what the run reported (input includes tokens read from the cache)
+  tool calls      data tool calls the agent made (the final structured answer is not counted)
+  setup lines     lines you wrote or must keep for that surface: cli = bin/ctx plus the hint file, http = the hint file,
+                  mcp = the hint file plus the run's mcp.json
+  correct         the answer lists checkout as a caller of payment and a recent change to currency"""
+import glob, json, os, sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+os.chdir(ROOT)
+
+
+def lines(path):
+    return sum(1 for _ in open(path)) if os.path.exists(path) else 0
+
+
+def latest(surface):
+    live = sorted(glob.glob("runs/m3-%s-*/answer.json" % surface), key=os.path.getmtime)
+    if live:
+        return live[-1], False
+    rec = "runs/recorded/m3-%s/answer.json" % surface
+    return (rec, True) if os.path.exists(rec) else (None, False)
+
+
+result = {}
+for s in ("cli", "http", "mcp"):
+    path, recorded = latest(s)
+    if not path:
+        print("no run for %s yet: SURFACE=%s bin/operator \"<question>\"" % (s, s))
+        continue
+    a = json.load(open(path))
+    d = os.path.dirname(path)
+    calls = [json.loads(l) for l in open(os.path.join(d, "tool-calls.jsonl")) if '"seq"' in l] if os.path.exists(os.path.join(d, "tool-calls.jsonl")) else []
+    setup = lines("operator/surfaces/%s.md" % s) + {"cli": lines("bin/ctx"), "http": 0, "mcp": lines(os.path.join(d, "mcp.json"))}[s]
+    deps = a.get("dependencies", [])
+    correct = (any(x.get("service") == "checkout" and x.get("relation") == "caller" for x in deps)
+               and any(c.get("service") == "currency" for c in a.get("recent_changes", [])))
+    result[s] = {"run": a.get("run", {}).get("id", os.path.basename(d)), "recorded": recorded,
+                 "tokens_in": a.get("tokens", {}).get("input", 0), "tokens_out": a.get("tokens", {}).get("output", 0),
+                 "cost_usd": a.get("cost_usd", 0), "seconds": a.get("duration_s", 0), "turns": a.get("turns") or 0,
+                 "tool_calls": sum(1 for c in calls if c.get("tool") != "StructuredOutput"),
+                 "setup_lines": setup, "correct": correct,
+                 "has_last_good_revision": any(c.get("last_good_revision") for c in a.get("recent_changes", []))}
+if not result:
+    sys.exit(1)
+os.makedirs("evals", exist_ok=True)
+json.dump(result, open("evals/m3-surfaces.json", "w"), indent=2)
+print("%-6s %10s %8s %8s %7s %6s %7s %7s %9s %s" % ("", "tokens in", "out", "cost $", "secs", "turns", "calls", "setup", "correct", "last good revision"))
+for s, r in result.items():
+    print("%-6s %10d %8d %8.4f %7d %6d %7d %7d %9s %s%s" % (s, r["tokens_in"], r["tokens_out"], r["cost_usd"], r["seconds"], r["turns"],
+          r["tool_calls"], r["setup_lines"], r["correct"], "yes" if r["has_last_good_revision"] else "no", "  (recorded)" if r["recorded"] else ""))
+print("saved in evals/m3-surfaces.json")

@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# make check-m3: read-only. Reads context/, operator/permissions.json, evals/m3-surfaces.json and the latest agent run.
+# Prints PASS or FAIL per line. It needs no cluster, never trips a fault, never changes anything and never calls a model.
+cd "$(dirname "$0")/.."
+bad=0
+ok()   { echo "PASS  $1"; }
+fail() { echo "FAIL  $1"; bad=1; }
+has()  { [ -f "$1" ] && jq -e "$2" "$1" >/dev/null 2>&1; }
+
+has context/topology.json '[.edges[] | select(.from=="checkout" and .to=="payment")] | length > 0' \
+  && ok "topology: context/topology.json has the edge checkout -> payment ($(jq -r '.edges | length' context/topology.json) edges, built $(jq -r .generated_at context/topology.json))" \
+  || fail "topology: no checkout -> payment edge in context/topology.json (make orders N=12, wait a minute, bin/topology build)"
+
+jq -s -e 'map(select(.service=="currency" and .kind=="deploy" and (.last_good_revision|length)>0 and .new_revision != .last_good_revision)) | length > 0' context/changes.jsonl >/dev/null 2>&1 \
+  && ok "ledger: the currency deploy is recorded with its last good revision ($(bin/change last-good currency))" \
+  || fail "ledger: no currency deploy with a last good revision in context/changes.jsonl (make bad-deploy)"
+
+bin/ctx owner checkout 2>/dev/null | jq -e '.owner=="checkout-team"' >/dev/null 2>&1 \
+  && ok "owner: checkout is owned by checkout-team" || fail "owner: bin/ctx owner checkout does not say checkout-team"
+
+has context/cmdb.json '[.cis[][] | .last_verified] | length > 0 and all(type=="string" and test("^[0-9]{4}-[0-9]{2}-[0-9]{2}$"))' \
+  && ok "CMDB: every fact has a last_verified date" || fail "CMDB: a fact has no last_verified date (context/cmdb.json)"
+
+bin/ctx owner shipping 2>/dev/null | jq -e '.owner_active == true and .stale == false' >/dev/null 2>&1 \
+  && ok "planned failure fixed: shipping has an active owner, verified recently" \
+  || fail "planned failure: shipping still has a stale owner (bin/ctx-edit verify shipping --owner <active team>)"
+
+has operator/permissions.json '.allow | index("Bash(ctx *)") != null and (map(test("^Bash(\\(\\*\\))?$|ctx-edit")) | any | not)' \
+  && ok "allowlist: Bash(ctx *) is allowed, and nothing broader or writing" \
+  || fail "allowlist: operator/permissions.json must contain \"Bash(ctx *)\" and no bare Bash or ctx-edit"
+
+has evals/m3-surfaces.json '.cli.tokens_in > 0 and .http.tokens_in > 0 and .mcp.tokens_in > 0' \
+  && ok "surfaces: evals/m3-surfaces.json is filled for cli, http and mcp" \
+  || fail "surfaces: evals/m3-surfaces.json lacks a surface (SURFACE=cli|http|mcp bin/operator ..., then bin/surface-compare)"
+
+run=$(ls -dt runs/m3-[0-9]*/ 2>/dev/null | head -1); mark=""
+if [ -z "$run" ]; then run=runs/recorded/m3-checkout/; mark=" (recorded run)"; fi
+A=${run}answer.json
+has "$A" '.verdict=="answered" and ((.recent_changes // []) | any(.service=="currency" and ((.last_good_revision // "") | length) > 0))' \
+  && ok "agent answer lists currency under recent_changes with its last good revision$mark" \
+  || fail "agent answer: no currency change with a last good revision (RUN_PREFIX=m3 bin/operator \"...\")"
+has "$A" '(.owners // []) | any(.service=="checkout" and .owner=="checkout-team")' \
+  && ok "agent answer names the owner of checkout$mark" || fail "agent answer: no owner for checkout"
+has "$A" '(.owners // []) | length > 0 and all(((.last_verified // "") | length) > 0)' \
+  && ok "every owner in the answer carries a last_verified date$mark" || fail "agent answer: an owner has no last_verified date"
+if [ -f "${run}tool-calls.jsonl" ] && ! grep -q 'ctx-edit' "${run}tool-calls.jsonl"; then ok "the agent never reached for a write command$mark"; else fail "tool-calls.jsonl missing, or the agent tried ctx-edit"; fi
+exit $bad

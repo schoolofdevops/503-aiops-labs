@@ -1,0 +1,56 @@
+{
+  "services": {
+    "frontend-proxy": {
+      "tier": "tier-1",
+      "description": "front door: routes browser traffic to the shop"
+    },
+    "frontend": {
+      "tier": "tier-1",
+      "description": "the shop web application"
+    },
+    "product-catalog": {
+      "tier": "tier-1",
+      "description": "product list and search"
+    },
+    "cart": {
+      "tier": "tier-1",
+      "description": "the shopping cart"
+    },
+    "valkey-cart": {
+      "tier": "tier-1",
+      "description": "the cart's key-value store"
+    },
+    "checkout": {
+      "tier": "tier-1",
+      "description": "places the order: calls cart, currency, payment, shipping and email"
+    },
+    "payment": {
+      "tier": "tier-1",
+      "description": "charges the card"
+    },
+    "currency": {
+      "tier": "tier-2",
+      "description": "converts prices between currencies"
+    },
+    "shipping": {
+      "tier": "tier-2",
+      "description": "quotes and creates shipments"
+    },
+    "quote": {
+      "tier": "tier-2",
+      "description": "computes the shipping cost for shipping"
+    },
+    "email": {
+      "tier": "tier-3",
+      "description": "sends the order confirmation"
+    },
+    "image-provider": {
+      "tier": "tier-3",
+      "description": "serves product images"
+    },
+    "flagd": {
+      "tier": "tier-2",
+      "description": "feature flag service"
+    }
+  }
+}

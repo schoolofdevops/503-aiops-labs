@@ -9,6 +9,7 @@
 #   bin/tq labels <metric>         each label of that metric and how many distinct values it has
 #   bin/tq tsdb                    the 5 metrics with the most series, and the 5 labels with the most values
 #   bin/tq promql '<expr>'         any PromQL, one line per series
+#   bin/tq span-attrs [service] [--save]   the card number, card CVV and email attributes on the spans of recent orders (traces)
 # Every one is a plain HTTP call you can read below. Grafana login is admin / admin in this lab.
 set -uo pipefail
 G=${GRAFANA_URL:-http://localhost:3000}/api/datasources/proxy/uid
@@ -27,7 +28,7 @@ case "${1:-}" in
     [ -n "$id" ] && get tempo api/traces/"$id" | jq -r '[.batches[] | .resource.attributes as $r | .scopeSpans[].spans[] | {svc: ($r[] | select(.key=="service.name") | .value.stringValue), name, st: (.status.code // 0)}] | map(select(.st == 2)) | .[] | "failed span  \(.svc)  \(.name)"' | head -8 ;;
   logs)
     id=${2:?usage: bin/tq logs <trace_id>}
-    get loki loki/api/v1/query_range --data-urlencode "query={service_name=~\".+\"} | trace_id=\"$id\"" --data-urlencode limit=5 \
+    get loki loki/api/v1/query_range --data-urlencode "query={service_name=~\".+\"} | trace_id=\"$id\"" --data-urlencode limit=30 \
       --data-urlencode "start=$(($(date +%s) - 3600))000000000" | jq -r '.data.result[] | .stream.service_name as $s | .values[] | "\($s)\t\(.[1])"' | cut -c1-240 ;;
   events)
     m=${2:-10}
@@ -52,7 +53,27 @@ case "${1:-}" in
     done | sort -t$'\t' -k2 -nr | column -t -s$'\t' ;;
   tsdb)
     get prometheus api/v1/status/tsdb | jq -r '.data | "metrics with the most series:", (.seriesCountByMetricName[:5][] | "  \(.value)\t\(.name)"), "labels with the most values:", (.labelValueCountByLabelName[:5][] | "  \(.value)\t\(.name)")' ;;
+  span-attrs)
+    # The shop's emitRawPii flag puts a card number and an email on SPANS, so the check reads spans from Tempo, not logs.
+    # It looks at up to 5 traces of the last 15 minutes that carry demo.payment.card_number, and counts the sensitive
+    # attributes that read **** (masked) and the ones that read anything else (raw). A value that looks like a card number
+    # or an email counts as raw whatever its key is called.
+    svc=""; save=""
+    for a in "${@:2}"; do case "$a" in --save) save=1 ;; *) svc=$a ;; esac; done
+    now=$(date +%s); all=/tmp/tq-span-attrs.tsv; : > $all; n=0
+    for id in $(get tempo api/search --data-urlencode 'q={span.demo.payment.card_number != nil}' --data-urlencode limit=5 --data-urlencode "start=$((now - 900))" --data-urlencode "end=$now" | jq -r '.traces[].traceID'); do
+      n=$((n + 1))
+      get tempo api/traces/"$id" | jq -r '.batches[] | (.resource.attributes[] | select(.key=="service.name") | .value.stringValue) as $s | .scopeSpans[].spans[] | .attributes[]? | "\($s)\t\(.key)\t\(.value.stringValue // (.value | tostring))"' >> $all
+    done
+    echo "$n recent traces with a payment span"
+    awk -F'\t' -v s="$svc" '$2 ~ /card_number|card_cvv|email/ && (s == "" || $1 == s) {c[$1 "\t" $2 "\t" $3]++} END {for (k in c) print k "\tx" c[k]}' $all | sort | column -t -s$'\t'
+    masked=$(awk -F'\t' '$2 ~ /card_number|card_cvv|email/ && $3 == "****"' $all | wc -l | tr -d ' ')
+    raw=$(awk -F'\t' '($2 ~ /card_number|card_cvv|email/ && $3 != "****") || $3 ~ /[0-9][0-9][0-9][0-9]-[0-9][0-9][0-9][0-9]-[0-9][0-9][0-9][0-9]-[0-9][0-9][0-9][0-9]/ || $3 ~ /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z][A-Za-z]+/' $all | wc -l | tr -d ' ')
+    echo "masked $masked, raw $raw"
+    if [ -n "$save" ]; then
+      mkdir -p evals; jq -n --argjson t "$n" --argjson m "$masked" --argjson r "$raw" --arg at "$(date -u +%FT%TZ)" '{traces: $t, masked: $m, raw: $r, at: $at}' > evals/redaction.json; echo "saved in evals/redaction.json"
+    fi ;;
   promql)
     prom "${2:?usage: bin/tq promql '<expr>'}" ;;
-  *) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  *) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

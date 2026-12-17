@@ -1,0 +1,25 @@
+#!/usr/bin/env python3
+"""bin/ctx-edit verify <service> [--owner <team>]: a person confirms a CMDB owner fact and stamps today's date.
+This is the one write path to the CMDB. It is not on the agent's allowlist, and the hook refuses it.
+With --owner it changes the owner first; the team must be active in context/teams.json."""
+import json, os, sys, datetime as dt, getpass
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+args = sys.argv[1:]
+if len(args) not in (2, 4) or args[0] != "verify" or (len(args) == 4 and args[2] != "--owner"):
+    sys.exit("usage: bin/ctx-edit verify <service> [--owner <team>]")
+service, team = args[1], (args[3] if len(args) == 4 else None)
+path = os.path.join(ROOT, "context", "cmdb.json")
+cmdb = json.load(open(path))
+teams = json.load(open(os.path.join(ROOT, "context", "teams.json")))["teams"]
+ci = cmdb["cis"].get(service)
+if not ci:
+    sys.exit("no CMDB record for %s" % service)
+new = team or ci["owner"]["value"]
+if not teams.get(new, {}).get("active"):
+    sys.exit("%s is not an active team (context/teams.json). Pass --owner <active team>." % new)
+today = dt.datetime.now(dt.timezone.utc).date().isoformat()
+ci["owner"] = {"value": new, "last_verified": today, "source": "verified by %s" % getpass.getuser()}
+json.dump(cmdb, open(path, "w"), indent=2)
+open(path, "a").write("\n")
+print("%s: owner %s, last_verified %s" % (service, new, today))

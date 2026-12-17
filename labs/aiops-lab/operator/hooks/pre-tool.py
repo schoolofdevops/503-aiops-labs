@@ -1,15 +1,73 @@
 """PreToolUse hook: refuse anything that is not a read through the Grafana tools. Standard library only.
 Claude Code passes the call as JSON on stdin and reads the decision from stdout."""
-import json, os, re, sys, time
+import json, os, re, shlex, sys, time
+
+CTX_READ = {"calls", "depends", "owner", "changes"}
+WORD = re.compile(r"^[A-Za-z0-9_.-]+$")
+URL = re.compile(r"^http://localhost:3000/api/datasources/proxy/uid/[A-Za-z0-9_./-]+$")
+HEADER = re.compile(r"^(Authorization: Bearer \$GRAFANA_SERVICE_ACCOUNT_TOKEN|Accept: application/json)$")
+CURL_FLAGS = {"-s", "-S", "-sS", "-G", "--get", "-f", "--fail"}
+CURL_VALUE_FLAGS = {"-H", "--header", "--data-urlencode", "-m", "--max-time"}
+
+
+def bash_reason(cmd):
+    """Why a Bash command is refused, or None. Only `ctx <read command>` and a GET to the Grafana datasource proxy pass."""
+    if "\n" in cmd or "\r" in cmd:
+        return "one command per call"
+    try:
+        lex = shlex.shlex(cmd, posix=True, punctuation_chars=True)
+        lex.whitespace_split = True
+        tokens = list(lex)
+    except ValueError:
+        return "the command could not be parsed"
+    if any(re.fullmatch(r"[;&|()<>]+", t) for t in tokens):
+        return "shell operators are not allowed"
+    if not tokens:
+        return "empty command"
+    if tokens[0] == "ctx":
+        if len(tokens) < 2 or tokens[1] not in CTX_READ:
+            return "ctx: only calls, depends, owner and changes are allowed"
+        if len(tokens) > 4 or not all(WORD.match(t) for t in tokens[2:]):
+            return "ctx: arguments must be at most two plain words"
+        return None
+    if tokens[0] == "curl":
+        i, urls = 1, 0
+        while i < len(tokens):
+            t = tokens[i]
+            if t in CURL_FLAGS:
+                i += 1
+            elif t in CURL_VALUE_FLAGS and i + 1 < len(tokens):
+                v = tokens[i + 1]
+                if t in ("-H", "--header"):
+                    if not HEADER.match(v):
+                        return "curl: only the Authorization and Accept headers are allowed"
+                elif t in ("-m", "--max-time"):
+                    if not v.isdigit():
+                        return "curl: max time must be a number"
+                elif "$" in v or "`" in v:
+                    return "curl: no shell expansion in a query"
+                i += 2
+            elif URL.match(t):
+                urls += 1
+                i += 1
+            else:
+                return "curl: only GET requests to the Grafana data source proxy on localhost:3000 are allowed (%s)" % t[:40]
+        return None if urls == 1 else "curl: exactly one URL is needed"
+    return "only ctx (read commands) and curl to the Grafana API are allowed through Bash"
+
 
 call = json.load(sys.stdin)
 name = call.get("tool_name", "")
 run_dir = os.environ.get("OPERATOR_RUN_DIR", ".")
 WRITE_WORDS = re.compile(r"(create|update|delete|remove|write|patch|apply|silence|acknowledge|resolve)", re.I)
 reason = None
-if name == "StructuredOutput":      # how Claude Code hands back the answer in the required format; it is not a data tool
+if name == "Bash":
+    reason = bash_reason(call.get("tool_input", {}).get("command", ""))
+    if reason is None:
+        sys.exit(0)
+elif name == "StructuredOutput":      # how Claude Code hands back the answer in the required format; it is not a data tool
     sys.exit(0)
-if not name.startswith("mcp__grafana__"):
+elif not name.startswith("mcp__grafana__"):
     reason = "only the Grafana read tools are allowed in this run (%s)" % name
 elif WRITE_WORDS.search(name):
     reason = "write tools are refused: %s" % name

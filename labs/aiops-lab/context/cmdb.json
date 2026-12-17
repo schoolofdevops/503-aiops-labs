@@ -1,0 +1,161 @@
+{
+  "note": "Every fact carries the date it was last verified and where it came from. A fact with no date is not a CMDB fact.",
+  "cis": {
+    "checkout": {
+      "owner": {
+        "value": "checkout-team",
+        "last_verified": "2026-11-20",
+        "source": "quarterly ownership review"
+      },
+      "environment": {
+        "value": "production",
+        "last_verified": "2026-11-20",
+        "source": "quarterly ownership review"
+      }
+    },
+    "payment": {
+      "owner": {
+        "value": "checkout-team",
+        "last_verified": "2026-11-20",
+        "source": "quarterly ownership review"
+      },
+      "environment": {
+        "value": "production",
+        "last_verified": "2026-11-20",
+        "source": "quarterly ownership review"
+      }
+    },
+    "cart": {
+      "owner": {
+        "value": "storefront-team",
+        "last_verified": "2026-11-18",
+        "source": "quarterly ownership review"
+      },
+      "environment": {
+        "value": "production",
+        "last_verified": "2026-11-18",
+        "source": "quarterly ownership review"
+      }
+    },
+    "valkey-cart": {
+      "owner": {
+        "value": "platform-team",
+        "last_verified": "2026-11-02",
+        "source": "quarterly ownership review"
+      },
+      "environment": {
+        "value": "production",
+        "last_verified": "2026-11-02",
+        "source": "quarterly ownership review"
+      }
+    },
+    "frontend": {
+      "owner": {
+        "value": "storefront-team",
+        "last_verified": "2026-11-18",
+        "source": "quarterly ownership review"
+      },
+      "environment": {
+        "value": "production",
+        "last_verified": "2026-11-18",
+        "source": "quarterly ownership review"
+      }
+    },
+    "frontend-proxy": {
+      "owner": {
+        "value": "platform-team",
+        "last_verified": "2026-11-02",
+        "source": "quarterly ownership review"
+      },
+      "environment": {
+        "value": "production",
+        "last_verified": "2026-11-02",
+        "source": "quarterly ownership review"
+      }
+    },
+    "product-catalog": {
+      "owner": {
+        "value": "storefront-team",
+        "last_verified": "2026-10-29",
+        "source": "quarterly ownership review"
+      },
+      "environment": {
+        "value": "production",
+        "last_verified": "2026-10-29",
+        "source": "quarterly ownership review"
+      }
+    },
+    "currency": {
+      "owner": {
+        "value": "storefront-team",
+        "last_verified": "2026-10-29",
+        "source": "quarterly ownership review"
+      },
+      "environment": {
+        "value": "production",
+        "last_verified": "2026-10-29",
+        "source": "quarterly ownership review"
+      }
+    },
+    "shipping": {
+      "owner": {
+        "value": "logistics-team",
+        "last_verified": "2025-03-14",
+        "source": "import from the old asset register"
+      },
+      "environment": {
+        "value": "production",
+        "last_verified": "2025-03-14",
+        "source": "import from the old asset register"
+      }
+    },
+    "quote": {
+      "owner": {
+        "value": "logistics-team",
+        "last_verified": "2025-03-14",
+        "source": "import from the old asset register"
+      },
+      "environment": {
+        "value": "production",
+        "last_verified": "2025-03-14",
+        "source": "import from the old asset register"
+      }
+    },
+    "email": {
+      "owner": {
+        "value": "storefront-team",
+        "last_verified": "2026-09-30",
+        "source": "quarterly ownership review"
+      },
+      "environment": {
+        "value": "production",
+        "last_verified": "2026-09-30",
+        "source": "quarterly ownership review"
+      }
+    },
+    "image-provider": {
+      "owner": {
+        "value": "storefront-team",
+        "last_verified": "2026-09-30",
+        "source": "quarterly ownership review"
+      },
+      "environment": {
+        "value": "production",
+        "last_verified": "2026-09-30",
+        "source": "quarterly ownership review"
+      }
+    },
+    "flagd": {
+      "owner": {
+        "value": "platform-team",
+        "last_verified": "2026-11-02",
+        "source": "quarterly ownership review"
+      },
+      "environment": {
+        "value": "production",
+        "last_verified": "2026-11-02",
+        "source": "quarterly ownership review"
+      }
+    }
+  }
+}

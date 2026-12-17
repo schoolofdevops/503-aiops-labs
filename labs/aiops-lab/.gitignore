@@ -6,3 +6,6 @@ operator/*.token
 operator/kubeconfig
 data/*
 !data/seed/
+
+context/changes.jsonl
+context/topology.json

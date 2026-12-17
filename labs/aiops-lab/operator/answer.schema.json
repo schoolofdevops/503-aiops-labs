@@ -1,24 +1,160 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "answer/v1 (M2 subset)",
+  "title": "answer/v1 (M3 subset)",
   "type": "object",
   "additionalProperties": false,
-  "required": ["verdict", "summary", "evidence"],
+  "required": [
+    "verdict",
+    "summary",
+    "evidence"
+  ],
   "properties": {
-    "verdict": {"enum": ["answered", "not_enough_evidence"]},
-    "summary": {"type": "string", "maxLength": 600},
-    "service": {"type": "string", "description": "the service that answers the question"},
-    "value": {"type": "number", "description": "the number behind the answer, in the unit named in the summary"},
+    "verdict": {
+      "enum": [
+        "answered",
+        "not_enough_evidence"
+      ]
+    },
+    "summary": {
+      "type": "string",
+      "maxLength": 600
+    },
+    "service": {
+      "type": "string",
+      "description": "the service the question is about, or that answers it"
+    },
+    "value": {
+      "type": "number",
+      "description": "the number behind the answer, in the unit named in the summary"
+    },
     "evidence": {
-      "type": "array", "minItems": 1, "maxItems": 8,
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
       "items": {
-        "type": "object", "additionalProperties": false,
-        "required": ["id", "kind", "query", "finding"],
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "kind",
+          "query",
+          "finding"
+        ],
         "properties": {
-          "id": {"type": "string"},
-          "kind": {"enum": ["metric", "log", "trace", "event", "state"]},
-          "query": {"type": "string", "description": "the exact query or call that produced this evidence"},
-          "finding": {"type": "string", "maxLength": 300}
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "metric",
+              "log",
+              "trace",
+              "event",
+              "state"
+            ]
+          },
+          "query": {
+            "type": "string",
+            "description": "the exact query or call that produced this evidence"
+          },
+          "finding": {
+            "type": "string",
+            "maxLength": 300
+          }
+        }
+      }
+    },
+    "dependencies": {
+      "type": "array",
+      "maxItems": 20,
+      "description": "who calls the service and what it calls",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "service",
+          "relation"
+        ],
+        "properties": {
+          "service": {
+            "type": "string"
+          },
+          "relation": {
+            "enum": [
+              "caller",
+              "callee"
+            ],
+            "description": "caller: this service calls the one in the field service. callee: the one in the field service is called by this service"
+          },
+          "requests": {
+            "type": "number",
+            "description": "requests in the topology window, when known"
+          }
+        }
+      }
+    },
+    "owners": {
+      "type": "array",
+      "maxItems": 20,
+      "description": "the owner of each service asked about",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "service",
+          "owner",
+          "last_verified"
+        ],
+        "properties": {
+          "service": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "last_verified": {
+            "type": "string",
+            "description": "the date from the CMDB, as given"
+          },
+          "stale": {
+            "type": "boolean"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 200
+          }
+        }
+      }
+    },
+    "recent_changes": {
+      "type": "array",
+      "maxItems": 20,
+      "description": "changes in the window asked about",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "service",
+          "summary"
+        ],
+        "properties": {
+          "service": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "at": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "last_good_revision": {
+            "type": "string",
+            "description": "only when the tool result gives one; never guessed"
+          }
         }
       }
     }

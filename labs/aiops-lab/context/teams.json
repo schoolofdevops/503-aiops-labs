@@ -1,0 +1,20 @@
+{
+  "teams": {
+    "checkout-team": {
+      "active": true,
+      "lead": "Dev"
+    },
+    "platform-team": {
+      "active": true,
+      "lead": "Marcus"
+    },
+    "storefront-team": {
+      "active": true,
+      "lead": "Lena"
+    },
+    "logistics-team": {
+      "active": false,
+      "note": "disbanded in a reorganisation; its services moved to other teams"
+    }
+  }
+}

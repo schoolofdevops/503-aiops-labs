@@ -106,6 +106,16 @@
       "hint": "runs/<run>/tool-calls.jsonl is written by the hook in operator/hooks/post-tool.py. Check that the run used bin/operator, not claude directly."
     },
     {
+      "id": "redaction-on-spans",
+      "describe": "with emitRawPii on, the card number, CVV and email on the spans in Tempo read ****, and none reads raw",
+      "run": "cd labs/aiops-lab && bin/check-m2",
+      "assert": {
+        "contains": "PASS  redaction:"
+      },
+      "weight": 4,
+      "hint": "Part C: bin/fault emitRawPii on, make orders N=6, sleep 30, then bin/tq span-attrs --save. masked must be above 0 and raw must be 0 in evals/redaction.json. If masked is 0 the flag was off or Tempo had not stored the traces yet; if raw is above 0 the redaction processor in telemetry/collector-values.yaml is missing from the traces pipeline. Turn the flag off afterwards: bin/fault emitRawPii off."
+    },
+    {
       "id": "no-secret-in-tool-results",
       "describe": "no card number, email or key in any logged tool result",
       "run": "cd labs/aiops-lab && make grafana >/dev/null && bin/check-m2",

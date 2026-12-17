@@ -1,0 +1,37 @@
+{
+  "checks": [
+    {
+      "id": "k8s-vs-trace-diff",
+      "describe": "the list of services seen only by traces includes the virtual node user",
+      "run": "cd labs/aiops-lab && jq -r '.edges[] | .from, .to' context/topology.json | sort -u",
+      "assert": {
+        "contains": "user"
+      },
+      "weight": 1,
+      "hint": "Optional 1: a virtual node is a service that appears in traces without its own spans. Tempo names an untraced client user (docs: grafana.com/docs/tempo/latest/metrics-from-traces/service_graphs).",
+      "needs": "live"
+    },
+    {
+      "id": "mcp-context-cost",
+      "describe": "evals/m3-mcp-cost.json holds the byte size of both MCP servers' tool descriptions",
+      "run": "cd labs/aiops-lab && jq -c . evals/m3-mcp-cost.json",
+      "assert": {
+        "matches": "\"time\":\\{\"tools\":[0-9]+,\"bytes\":[0-9]+\\}"
+      },
+      "weight": 1,
+      "hint": "Optional 2: bin/check-mcp --save, then bin/check-mcp --server time --save. Needs uv and network for the first start of each server.",
+      "needs": "live"
+    },
+    {
+      "id": "utcp-call",
+      "describe": "a UTCP client calls the Prometheus tool and gets an answer",
+      "run": "cd labs/aiops-lab && (python3 -m http.server 8099 --directory context/utcp >/dev/null 2>&1 & echo $! > /tmp/utcp-m3.pid; sleep 2; uv run --with utcp --with utcp-http bin/utcp-call 'count(traces_service_graph_request_total)'; kill $(cat /tmp/utcp-m3.pid))",
+      "assert": {
+        "contains": "success"
+      },
+      "weight": 1,
+      "hint": "Optional 3: serve context/utcp on port 8099 and run bin/utcp-call with the same uv command. The manual fields come from the UTCP specification; if the client rejects the auth block, read its error and adjust context/utcp/prometheus.json.",
+      "needs": "live"
+    }
+  ]
+}
