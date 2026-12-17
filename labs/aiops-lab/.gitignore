@@ -9,3 +9,4 @@ data/*
 
 context/changes.jsonl
 context/topology.json
+__pycache__/

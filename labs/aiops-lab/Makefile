@@ -56,7 +56,7 @@ check-m1:       ## read-only: PASS or FAIL per line
 	@bin/check-m1
 
 catch-up-m2:    ## the starting state of M2: shop running, flags off, a baseline in evals/ (yours, or the supplied one)
-	$(MAKE) up-shop
+	@$(MAKE) --no-print-directory up-shop >/dev/null && echo "shop installed and ready (14 pods)"
 	bin/fault clear
 	@mkdir -p evals
 	@if [ -f evals/baseline.json ]; then echo "keeping your evals/baseline.json"; \

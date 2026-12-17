@@ -103,7 +103,11 @@ usage = out.get("usage", {}) or {}
 tokens = {"input": (usage.get("input_tokens", 0) or 0) + (usage.get("cache_creation_input_tokens", 0) or 0) + (usage.get("cache_read_input_tokens", 0) or 0),
           "output": usage.get("output_tokens", 0) or 0}
 if answer is None:
-    print("FAIL  no valid answer (exit code %d). Last message: %s" % (rc, str(out.get("result", ""))[:200])); sys.exit(0)
+    msg = str(out.get("result", ""))
+    print("FAIL  no valid answer (exit code %d). Last message: %s" % (rc, msg[:400]))
+    if "authenticate" in msg.lower() or "api key" in msg.lower() or "login" in msg.lower():
+        print("hint: the agent CLI is not signed in. Run 'claude' (or 'codex') once and log in, or set ANTHROPIC_API_KEY / OPENAI_API_KEY in operator/agent.env.")
+    sys.exit(0)
 answer = dict(answer)
 answer.update({"schema": "answer/v1", "run": {"id": run_id, "mode": "live", "agent": agent}, "tokens": tokens,
                "cost_usd": round(out.get("total_cost_usd", 0) or 0, 4), "duration_s": secs, "turns": out.get("num_turns")})

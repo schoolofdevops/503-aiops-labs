@@ -8,7 +8,7 @@ set -euo pipefail
 NS=${SHOP_NS:-shop}
 FILE=/app/data/demo.flagd.json
 pod=$(kubectl get pod -n "$NS" -l app.kubernetes.io/component=flagd -o jsonpath='{.items[0].metadata.name}')
-json=$(kubectl exec -n "$NS" "$pod" -c flagd-ui -- cat "$FILE")
+json=$(kubectl exec -n "$NS" "$pod" -c flagd-ui -- cat "$FILE" 2> >(grep -v "Unknown stream id" >&2))
 case "${1:-}" in
   list)  jq -r '.flags|to_entries[]|"\(.key)\t\(.value.defaultVariant)"' <<<"$json" | column -t; exit 0 ;;
   describe) jq -r '.flags|to_entries[]|"\(.key)\t\(.value.variants|keys|join(","))\t\(.value.description)"' <<<"$json" | column -t -s"$(printf '\t')"; exit 0 ;;
@@ -19,6 +19,6 @@ case "${1:-}" in
            || { echo "unknown flag or variant: $flag $variant" >&2; exit 1; }
          new=$(jq --arg f "$flag" --arg v "$variant" '.flags[$f].defaultVariant = $v' <<<"$json") ;;
 esac
-kubectl exec -i -n "$NS" "$pod" -c flagd-ui -- sh -c "cat > $FILE" <<<"$new"
+kubectl exec -i -n "$NS" "$pod" -c flagd-ui -- sh -c "cat > $FILE" <<<"$new" 2> >(grep -v "Unknown stream id" >&2)
 mkdir -p runs
 echo "$(date -u +%FT%TZ) fault ${1} ${2:-} applied" | tee -a runs/faults.log

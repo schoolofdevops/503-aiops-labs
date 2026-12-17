@@ -36,8 +36,8 @@ if [ -f "$R" ] && jq -e '.traces > 0 and .masked > 0 and .raw == 0' "$R" >/dev/n
   ok "redaction: $(jq -r '"\(.masked) card or email attributes read **** on the spans of \(.traces) orders, \(.raw) raw"' "$R")"
 else fail "redaction: evals/redaction.json must show masked above 0 and raw 0 (bin/fault emitRawPii on, make orders N=6, sleep 30, bin/tq span-attrs --save)"; fi
 
-rows=$(duckdb -noheader -list -c "select count(*) from 'data/exports/*/metrics.parquet'" 2>/dev/null | tail -1)
-[ "${rows:-0}" -gt 0 ] 2>/dev/null && ok "export: $rows metric rows in data/exports" || fail "export: no Parquet file in data/exports (make export-window)"
+rows=$(duckdb -noheader -list -c "select count(*) from 'data/exports/latest/metrics.parquet'" 2>/dev/null | tail -1)
+[ "${rows:-0}" -gt 0 ] 2>/dev/null && ok "export: $rows metric rows in the latest export" || fail "export: no Parquet file in data/exports (make export-window)"
 
 run=$(ls -dt runs/m2-*/ 2>/dev/null | head -1)
 if [ -z "$run" ]; then

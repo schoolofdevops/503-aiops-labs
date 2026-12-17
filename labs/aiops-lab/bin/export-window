@@ -25,6 +25,10 @@ start = ts(os.environ["START"]) if os.environ.get("START") else end - 60 * int(o
 name = os.environ.get("NAME") or datetime.fromtimestamp(end, timezone.utc).strftime("window-%Y%m%d-%H%M%S")
 out = os.path.join(root, "data", "exports", name)
 os.makedirs(out, exist_ok=True)
+latest = os.path.join(root, "data", "exports", "latest")
+if os.path.islink(latest) or os.path.exists(latest):
+    os.remove(latest)
+os.symlink(name, latest)
 
 
 def get(ds, path, **params):

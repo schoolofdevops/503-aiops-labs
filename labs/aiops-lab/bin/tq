@@ -19,15 +19,16 @@ prom() { get prometheus api/v1/query --data-urlencode "query=$1" | jq -r '.data.
 
 case "${1:-}" in
   error-rate)
-    prom 'sum by (service) (rate(traces_spanmetrics_calls_total{span_kind="SPAN_KIND_SERVER",status_code="STATUS_CODE_ERROR"}[5m]))' | sort -t$'\t' -k2 -gr | column -t -s$'\t' ;;
+    prom 'sum by (service) (rate(traces_spanmetrics_calls_total{span_kind="SPAN_KIND_SERVER",status_code="STATUS_CODE_ERROR"}[5m])) > 0' | sort -t$'\t' -k2 -gr | column -t -s$'\t' ;;
   failing-trace)
     svc=${2:-}
     q='{status=error'${svc:+ && resource.service.name=\"$svc\"}'}'
-    get tempo api/search --data-urlencode "q=$q" --data-urlencode limit=1 --data-urlencode "start=$(($(date +%s) - 3600))" --data-urlencode "end=$(date +%s)" | tee /tmp/tq-search.json | jq -r '.traces[0] | "trace id   \(.traceID)\nroot       \(.rootServiceName) \(.rootTraceName)\nduration   \(.durationMs) ms"'
-    id=$(jq -r '.traces[0].traceID // empty' /tmp/tq-search.json)
+    get tempo api/search --data-urlencode "q=$q" --data-urlencode limit=1 --data-urlencode "start=$(($(date +%s) - 3600))" --data-urlencode "end=$(date +%s)" | tee /tmp/tq-search.json | jq -r '.traces[0] | "trace id   \(.traceID | (if (.|length) < 32 then ("0" * (32 - (.|length))) + . else . end))\nroot       \(.rootServiceName) \(.rootTraceName)\nduration   \(.durationMs) ms"'
+    id=$(jq -r '.traces[0].traceID // empty | (if (.|length) < 32 then ("0" * (32 - (.|length))) + . else . end)' /tmp/tq-search.json)
     [ -n "$id" ] && get tempo api/traces/"$id" | jq -r '[.batches[] | .resource.attributes as $r | .scopeSpans[].spans[] | {svc: ($r[] | select(.key=="service.name") | .value.stringValue), name, st: (.status.code // 0)}] | map(select(.st == 2)) | .[] | "failed span  \(.svc)  \(.name)"' | head -8 ;;
   logs)
     id=${2:?usage: bin/tq logs <trace_id>}
+    while [ ${#id} -lt 32 ]; do id="0$id"; done
     get loki loki/api/v1/query_range --data-urlencode "query={service_name=~\".+\"} | trace_id=\"$id\"" --data-urlencode limit=30 \
       --data-urlencode "start=$(($(date +%s) - 3600))000000000" | jq -r '.data.result[] | .stream.service_name as $s | .values[] | "\($s)\t\(.[1])"' | cut -c1-240 ;;
   events)
