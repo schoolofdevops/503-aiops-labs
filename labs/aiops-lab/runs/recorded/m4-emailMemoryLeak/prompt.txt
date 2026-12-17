@@ -1,0 +1,32 @@
+A detector raised this finding (finding/v1). Decide whether it is a fault or an expected change.
+{
+  "schema": "finding/v1",
+  "id": "fnd-20261217T195518Z-email-memory",
+  "ts": "2026-12-17T19:55:18Z",
+  "detector": {
+    "name": "live-short-baseline",
+    "method": "short-baseline"
+  },
+  "service": "email",
+  "signal": "memory_mib",
+  "unit": "MiB",
+  "observed": 60.11,
+  "expected": 49.62,
+  "score": 7.04,
+  "window": {
+    "start": "2026-12-17T19:54:16Z",
+    "end": "2026-12-17T19:54:50Z"
+  }
+}
+How to work:
+1. Run `ctx changes 60 email` to read the recorded changes for the service.
+2. You may make ONE re-check with `recheck email`. It prints the newest samples of this signal. A second call is refused.
+3. Answer in the answer format. Put the service in `service` and the latest observed value in `value`. List every recorded change you used under `recent_changes`.
+4. The summary must start with the finding id, then say `fault` or `expected change`, then give the evidence in two sentences or fewer.
+A recent change is evidence to weigh, not proof of the cause, and not a reason to stay silent. If the evidence cannot settle it, the verdict is `not_enough_evidence`.
+
+Tool surface for this run: Bash, for two helpers and nothing else.
+ctx changes [minutes] [service]   recorded changes, with the last good revision (default 60 minutes)
+ctx calls <service>, ctx depends <service>, ctx owner <service>   topology and owners
+recheck <service>                 the newest memory samples of the service, its baseline and the trend. You may call it ONCE.
+Each command prints JSON.

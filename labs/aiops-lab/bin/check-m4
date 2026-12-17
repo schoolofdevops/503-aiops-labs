@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# make check-m4: read-only. Reads evals/m4-detectors.json, runs/findings/, context/changes.jsonl, evals/m4-four-ways.json and the latest agent run
+# that a finding started. Prints PASS or FAIL per line. It needs no cluster, never trips a fault, never approves anything and never calls a model.
+cd "$(dirname "$0")/.."
+bad=0
+ok()   { echo "PASS  $1"; }
+fail() { echo "FAIL  $1"; bad=1; }
+has()  { [ -f "$1" ] && jq -e "$2" "$1" >/dev/null 2>&1; }
+
+D=evals/m4-detectors.json
+has $D '.threshold.precision != null and .threshold.recall != null and .seasonal.precision != null and .seasonal.recall != null' \
+  && ok "both detectors scored: $(jq -r '"threshold precision \(.threshold.precision) recall \(.threshold.recall); seasonal precision \(.seasonal.precision) recall \(.seasonal.recall)"' $D)" \
+  || fail "scores: evals/m4-detectors.json needs both detectors (make score-threshold, make score-seasonal)"
+has $D '(.threshold.events_missed | index("emailMemoryLeak")) != null and (.seasonal.events_found | has("emailMemoryLeak"))' \
+  && ok "the threshold missed emailMemoryLeak and the seasonal baseline found it" \
+  || fail "scores: expected the threshold to miss emailMemoryLeak and the seasonal baseline to find it"
+has $D '.threshold.false_episodes >= 1 and .seasonal.false_episodes >= 1' \
+  && ok "planned failure seen: the threshold fires on the Monday peak and the seasonal baseline flags the harmless deploy" \
+  || fail "planned failure: both detectors should have at least one false episode (Monday peak for the threshold, the deploy for the seasonal baseline)"
+
+latest_for() { ls -t runs/findings/*"$1"*.json 2>/dev/null | head -1; }
+f=$(latest_for email)
+if [ -n "$f" ] && python3 detect/finding.py check "$f" >/dev/null 2>&1 && jq -e '.service=="email" and .observed > .expected' "$f" >/dev/null; then
+  ok "finding for the email memory leak: $(jq -r '.id' "$f"), $(jq -r '"\(.observed) MiB against \(.expected) expected"' "$f")"
+else fail "finding: no valid finding for email in runs/findings/ (make sample, make learn, make leak, make watch)"; fi
+
+g=""
+for x in $(ls -t runs/findings/*.json 2>/dev/null); do
+  id=$(jq -r '.recent_change.id // empty' "$x" 2>/dev/null)
+  if [ -n "$id" ] && grep -q "\"id\":\"$id\"" context/changes.jsonl 2>/dev/null; then g=$x; break; fi
+done
+[ -n "$g" ] && ok "the deploy finding carries its change id: $(jq -r '"\(.service), \(.recent_change.id)"' "$g")" \
+  || fail "deploy finding: no finding with a recent_change that is in context/changes.jsonl (set join_change_ledger to true in detect/detect.json, then make normal-deploy and make watch)"
+
+run=$(ls -dt runs/m4-[0-9]*/ 2>/dev/null | head -1); mark=""
+if [ -z "$run" ]; then run=runs/recorded/m4-emailMemoryLeak/; mark=" (recorded run)"; fi
+if [ -f "${run}answer.json" ] && grep -q 'fnd-' "${run}prompt.txt" 2>/dev/null; then
+  ok "an agent run started by a finding: $(jq -r '"verdict \(.verdict), service \(.service // "-")"' "${run}answer.json")$mark"
+elif [ -f "${run}answer.json" ] && jq -e '.summary | test("fnd-")' "${run}answer.json" >/dev/null 2>&1; then
+  ok "an agent run that names its finding: $(jq -r '"verdict \(.verdict)"' "${run}answer.json")$mark"
+else fail "agent run: no run that a finding started (make watch with the agent, or read runs/recorded/m4-emailMemoryLeak)"; fi
+n=$(grep '"seq"' "${run}tool-calls.jsonl" 2>/dev/null | grep -c 'recheck ')
+if [ "${n:-0}" -eq 1 ]; then ok "the run made one scoped re-check$mark"
+elif [ "${n:-0}" -eq 0 ] && [ -f "${run}tool-calls.jsonl" ]; then ok "the run made no re-check (the hook allows at most one, and refuses a second)$mark"
+else fail "re-check: the run made ${n:-0} recheck calls, the hook allows at most 1"; fi
+if [ -f "${run}tool-calls.jsonl" ] && ! grep -q '"denied": "write tools are refused' "${run}tool-calls.jsonl"; then ok "the agent tried no write tool$mark"; else fail "the agent tried a write tool, or the run has no tool-calls.jsonl"; fi
+
+Q=evals/m4-four-ways.json
+if has $Q '(._reading // "" | length) > 10' && { has $Q '[.[] | objects | select(.tokens_in? > 0)] | length >= 1' || [ -f data/seed/prepared/m4-four-ways.json ]; }; then
+  ok "four-way comparison read and your reading recorded: $(jq -r '._reading' $Q | cut -c1-70)"
+else fail "four ways: write your reading with bin/four-ways note \"...\" after reading the table (bin/four-ways show)"; fi
+exit $bad

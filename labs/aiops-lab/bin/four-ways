@@ -1,0 +1,178 @@
+#!/usr/bin/env python3
+"""bin/four-ways: give an agent the SAME window of history in four ways and compare cost, time and correctness (module 4).
+
+  bin/four-ways build            write the four inputs to evals/m4-four-ways/ and print how big each one is. No model call.
+  bin/four-ways run <way>        ask the agent the same question with that input. way = raw | summary | detector | sql. One model call.
+  bin/four-ways show             a table: the prepared comparison (recorded once, from the course author's run) and your own runs
+  bin/four-ways note "<text>"     write down which way you would use and why (make check-m4 reads it)
+  bin/four-ways record           copy your runs to data/seed/prepared/m4-four-ways.json (used by the course author, not by learners)
+
+The window is Thursday 10 Dec 00:00 to Saturday 12 Dec 12:00 UTC of the seeded history, 15-minute points, four series.
+  raw       every point of the four series, as text in the question
+  summary   one line for each series: count, first, last, minimum, maximum, median
+  detector  what the seasonal baseline found in that window (from evals/m4-detectors.json: run Part A first)
+  sql       no data in the question; the agent may run `sql "select ... from metrics ..."` (read-only, locked DuckDB)
+The question is the same each time. A run is correct when the service is email, the value is within 0.5 MiB of the last email
+memory point, and the summary says the memory climbs (leak, grow, climb or increas). Standard library and the duckdb command."""
+import glob
+import json
+import os
+import statistics
+import subprocess
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+os.chdir(ROOT)
+START, END = "2026-12-10T00:00:00Z", "2026-12-12T12:00:00Z"
+SRC = "data/seed/metrics-14d.parquet"
+OUT = "evals/m4-four-ways"
+RESULT = "evals/m4-four-ways.json"
+PREPARED = "data/seed/prepared/m4-four-ways.json"
+WAYS = ("raw", "summary", "detector", "sql")
+QUESTION = ("Look at one window of metrics from the Astronomy Shop: 15-minute points from 2026-12-10T00:00Z to 2026-12-12T12:00Z, four series "
+            "(orders_per_min, checkout_p95_ms, email_memory_mib, currency_p95_ms). Which service has memory that is abnormal in this window? "
+            "Put that service in `service` and its LATEST memory value, in MiB, in `value`. In `summary`, say in one sentence whether the memory "
+            "climbs steadily or jumps once. Use only the data given to you.")
+
+
+def window_rows():
+    q = ("SELECT strftime(ts AT TIME ZONE 'UTC', '%%Y-%%m-%%dT%%H:%%MZ') AS ts, series, value FROM read_parquet('%s') "
+         "WHERE ts >= TIMESTAMPTZ '%s' AND ts < TIMESTAMPTZ '%s' ORDER BY series, ts" % (SRC, START, END))
+    r = subprocess.run(["duckdb", "-no-agent", "-json", "-c", q], capture_output=True, text=True)
+    if r.returncode != 0:
+        sys.exit("could not read %s with duckdb: %s" % (SRC, r.stderr.strip()[:200]))
+    rows = json.loads(r.stdout)
+    by = {}
+    for x in rows:
+        by.setdefault(x["series"], []).append((x["ts"], x["value"]))
+    return by
+
+
+def packs(by):
+    raw = "\n".join("%s\n%s" % (s, "\n".join("%s %s" % (t, v) for t, v in pts)) for s, pts in sorted(by.items()))
+    summ = "\n".join("%s: %d points, first %.1f, last %.1f, min %.1f, max %.1f, median %.1f" % (
+        s, len(pts), pts[0][1], pts[-1][1], min(v for _, v in pts), max(v for _, v in pts), statistics.median(v for _, v in pts)) for s, pts in sorted(by.items()))
+    det = ""
+    if os.path.exists("evals/m4-detectors.json"):
+        d = json.load(open("evals/m4-detectors.json")).get("seasonal", {})
+        eps = [e for e in d.get("episode_list", []) if e["end"] >= START[:16] + "Z" and e["start"] < END[:16] + "Z"]
+        det = "seasonal baseline, episodes in this window (observed, expected and score are at the last point of each episode):\n" + (
+            "\n".join(json.dumps({k: e[k] for k in ("series", "start", "end", "observed", "expected", "score")}) for e in eps) or "none")
+    return {"raw": raw, "summary": summ, "detector": det, "sql": 'The data is in the table metrics(ts, series, value). Query it with the `sql "<SELECT ...>"` command, one statement at a time.'}
+
+
+def truth(by):
+    last = by["email_memory_mib"][-1][1]
+    return {"service": "email", "value": last}
+
+
+def question(way, packs_):
+    if way == "sql":
+        return QUESTION + "\n\n" + packs_["sql"]
+    return QUESTION + "\n\nData:\n" + packs_[way]
+
+
+def build(quiet=False):
+    by = window_rows()
+    p = packs(by)
+    os.makedirs(OUT, exist_ok=True)
+    for w in WAYS:
+        open(os.path.join(OUT, w + ".txt"), "w").write(question(w, p))
+    json.dump(truth(by), open(os.path.join(OUT, "truth.json"), "w"))
+    if quiet:
+        return
+    print("%-9s %-14s %s" % ("way", "characters", "what the agent is given"))
+    desc = {"raw": "every point of the four series", "summary": "six numbers per series", "detector": "the detector's episodes in the window", "sql": "a table it can query"}
+    for w in WAYS:
+        if w == "detector" and not p["detector"]:
+            print("%-9s %-14s %s" % (w, "-", "no detector result yet: run `make score-seasonal` (Part A) first"))
+            continue
+        print("%-9s %-14d %s" % (w, len(open(os.path.join(OUT, w + ".txt")).read()), desc[w]))
+    print("inputs written to %s/" % OUT)
+
+
+def correct(a, t):
+    s = a.get("summary", "").lower()
+    return a.get("service") == t["service"] and abs(float(a.get("value", -1e9)) - t["value"]) <= 0.5 and any(x in s for x in ("leak", "grow", "climb", "increas", "rising", "steady"))
+
+
+def run(way):
+    if way not in WAYS:
+        sys.exit("way must be one of: " + ", ".join(WAYS))
+    build(quiet=True)
+    agent = os.environ.get("AGENT", "claude")
+    if subprocess.run(["bash", "-c", "command -v %s" % agent], capture_output=True).returncode != 0:
+        sys.exit("no %s command here. Read the prepared comparison instead: bin/four-ways show" % agent)
+    q = open(os.path.join(OUT, way + ".txt")).read()
+    env = dict(os.environ, SURFACE="sql" if way == "sql" else "none", RUN_PREFIX="m4-" + way)
+    subprocess.run([os.path.join(ROOT, "bin", "operator"), q], env=env)
+    runs = sorted(glob.glob("runs/m4-%s-*/answer.json" % way), key=os.path.getmtime)
+    if not runs:
+        sys.exit("no answer.json: read the agent-stderr.txt of the run folder")
+    a = json.load(open(runs[-1]))
+    d = os.path.dirname(runs[-1])
+    calls = 0
+    tc = os.path.join(d, "tool-calls.jsonl")
+    if os.path.exists(tc):
+        calls = sum(1 for l in open(tc) if '"seq"' in l and '"StructuredOutput"' not in l)
+    res = json.load(open(RESULT)) if os.path.exists(RESULT) else {}
+    res[way] = {"run": a.get("run", {}).get("id"), "input_chars": len(q), "tokens_in": a.get("tokens", {}).get("input", 0), "tokens_out": a.get("tokens", {}).get("output", 0),
+                "cost_usd": a.get("cost_usd", 0), "seconds": a.get("duration_s", 0), "tool_calls": calls, "correct": bool(correct(a, truth(window_rows()))), "service": a.get("service"), "value": a.get("value")}
+    os.makedirs("evals", exist_ok=True)
+    json.dump(res, open(RESULT, "w"), indent=2)
+    print("saved in %s (%s: correct=%s)" % (RESULT, way, res[way]["correct"]))
+
+
+def table(title, res):
+    print(title)
+    print("%-9s %12s %11s %9s %9s %7s %6s %s" % ("way", "chars given", "tokens in", "tokens out", "cost $", "secs", "calls", "correct"))
+    for w in WAYS:
+        r = res.get(w)
+        if r and w != "_reading":
+            print("%-9s %12d %11d %9d %9.4f %7d %6d %s" % (w, r["input_chars"], r["tokens_in"], r["tokens_out"], r["cost_usd"], r["seconds"], r["tool_calls"], "yes" if r["correct"] else "NO"))
+        else:
+            print("%-9s %12s" % (w, "not run"))
+
+
+def show():
+    if os.path.exists(PREPARED):
+        table("prepared comparison (one recorded run each; your numbers will differ)", json.load(open(PREPARED))["runs"])
+    else:
+        print("no prepared comparison in %s yet" % PREPARED)
+    if os.path.exists(RESULT):
+        print()
+        table("your runs", json.load(open(RESULT)))
+
+
+def note(text):
+    res = json.load(open(RESULT)) if os.path.exists(RESULT) else {}
+    res["_reading"] = text
+    os.makedirs("evals", exist_ok=True)
+    json.dump(res, open(RESULT, "w"), indent=2)
+    print("saved your reading in", RESULT)
+    print()
+    show()
+
+
+def record():
+    res = {k: v for k, v in json.load(open(RESULT)).items() if k in WAYS}
+    os.makedirs(os.path.dirname(PREPARED), exist_ok=True)
+    json.dump({"note": "Recorded once by the course author with bin/four-ways run <way>. Tokens, cost and time vary from run to run and with the model in operator/agent.env.", "runs": res}, open(PREPARED, "w"), indent=2)
+    print("wrote", PREPARED)
+
+
+if __name__ == "__main__":
+    cmd = sys.argv[1] if len(sys.argv) > 1 else ""
+    if cmd == "build":
+        build()
+    elif cmd == "run" and len(sys.argv) == 3:
+        run(sys.argv[2])
+    elif cmd == "show":
+        show()
+    elif cmd == "note" and len(sys.argv) == 3:
+        note(sys.argv[2])
+    elif cmd == "record":
+        record()
+    else:
+        print(__doc__)
+        sys.exit(2)

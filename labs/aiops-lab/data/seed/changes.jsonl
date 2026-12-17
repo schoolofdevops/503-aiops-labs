@@ -1,0 +1,1 @@
+{"id": "chg-20261208T100000Z-currency", "ts": "2026-12-08T10:00:00Z", "service": "currency", "kind": "deploy", "summary": "currency: release 1.14 (a planned release, no known defect)", "command": "kubectl set image deployment/currency currency=currency:1.14 -n shop", "last_good_revision": "11", "new_revision": "12", "actor": "marcus"}

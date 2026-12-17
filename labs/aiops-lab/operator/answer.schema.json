@@ -121,7 +121,8 @@
           },
           "note": {
             "type": "string",
-            "maxLength": 200
+            "maxLength": 200,
+            "description": "about the CMDB record only (active, source, age). Never say an owner changed unless the tool result says so"
           }
         }
       }

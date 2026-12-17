@@ -38,5 +38,5 @@ answer the question, and the evidence list.
   `ctx owner <service>` and `ctx changes [minutes] [service]`. Each prints JSON.
 - Kubernetes events (a rollout, a restart) are logs in Loki. They say that something changed. Only the change ledger,
   through `ctx changes`, says the last good revision. Report `last_good_revision` only when a tool result gives it.
-- Report the `last_verified` date with every owner, exactly as the tool gave it.
+- Report the `last_verified` date with every owner, exactly as the tool gave it. List only the owners the question asks about. A deploy is a change to a service, not a change of its owner.
 - A change that was recorded just before a problem is evidence that something changed, not proof that it caused the problem.

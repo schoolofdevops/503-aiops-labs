@@ -1,0 +1,142 @@
+{
+  "checks": [
+    {
+      "id": "detectors-scored",
+      "describe": "the threshold and the seasonal baseline are both scored on the labelled history",
+      "run": "cd labs/aiops-lab && bin/check-m4",
+      "assert": {
+        "contains": "PASS  both detectors scored"
+      },
+      "weight": 2,
+      "hint": "evals/m4-detectors.json needs both entries: run make score-threshold and make score-seasonal from labs/aiops-lab. Each takes a few seconds once uv has fetched its packages."
+    },
+    {
+      "id": "threshold-misses-leak",
+      "describe": "the threshold missed emailMemoryLeak and the seasonal baseline found it",
+      "run": "cd labs/aiops-lab && bin/check-m4",
+      "assert": {
+        "contains": "PASS  the threshold missed emailMemoryLeak and the seasonal baseline found it"
+      },
+      "weight": 2,
+      "hint": "Read evals/m4-detectors.json: events_missed for the threshold and events_found for the seasonal baseline. If detect/detect.json was edited, restore threshold email_memory_mib above 85 and seasonal k 4.0."
+    },
+    {
+      "id": "planned-failure",
+      "describe": "the planned failure shows: false episodes for both detectors",
+      "run": "cd labs/aiops-lab && bin/check-m4",
+      "assert": {
+        "contains": "PASS  planned failure seen"
+      },
+      "weight": 1,
+      "hint": "make score-threshold lists the Monday peak as a false alarm; make score-seasonal lists the currency deploy of Tuesday 8 December as one."
+    },
+    {
+      "id": "ml-prepared-readable",
+      "describe": "the prepared isolation forest comparison is in place and prints",
+      "run": "cd labs/aiops-lab && python3 detect/ml_show.py",
+      "assert": {
+        "contains": "isolation forest on two related misses"
+      },
+      "weight": 1,
+      "hint": "data/seed/prepared/m4-ml-comparison.json is part of the labs repository. Pull it again, or rebuild it with detect/ml_compare.py --write."
+    },
+    {
+      "id": "sql-is-locked",
+      "describe": "bin/sql refuses file access, so it is safe to hand to the agent",
+      "run": "cd labs/aiops-lab && bin/sql \"select * from read_text('/etc/hosts')\" 2>&1",
+      "assert": {
+        "contains": "disabled by configuration"
+      },
+      "weight": 1,
+      "hint": "bin/sql copies the window into a private database, then sets enable_external_access to false, disables LocalFileSystem and locks the configuration. Needs duckdb 2.0.1 or later (duckdb --version)."
+    },
+    {
+      "id": "finding-for-the-leak",
+      "describe": "a valid finding for the email memory leak exists",
+      "run": "cd labs/aiops-lab && bin/check-m4",
+      "assert": {
+        "contains": "PASS  finding for the email memory leak"
+      },
+      "weight": 3,
+      "needs": "live",
+      "hint": "make sample for two minutes, make learn, make leak, then make watch. runs/findings/ holds the finding. If no finding appeared, check runs/sample.log and place another burst: make orders N=10. If the email pod was killed (kubectl get pods shows RESTARTS rising), lower the speed: make leak LEAK=10x."
+    },
+    {
+      "id": "deploy-finding-has-change-id",
+      "describe": "the finding for the normal deploy carries the ledger change id",
+      "run": "cd labs/aiops-lab && bin/check-m4",
+      "assert": {
+        "contains": "PASS  the deploy finding carries its change id"
+      },
+      "weight": 3,
+      "needs": "live",
+      "hint": "Set \"join_change_ledger\": true in detect/detect.json, run make learn again, make normal-deploy, then make watch. cat context/changes.jsonl must hold a product-catalog line."
+    },
+    {
+      "id": "agent-run-from-finding",
+      "describe": "an agent run was started by a finding (or the recorded run is in place)",
+      "run": "cd labs/aiops-lab && bin/check-m4",
+      "assert": {
+        "contains": "PASS  an agent run"
+      },
+      "weight": 2,
+      "needs": "live",
+      "hint": "make watch starts the run itself. With no claude or codex command, read runs/recorded/m4-emailMemoryLeak. runs/m4-<time>/prompt.txt must name a finding id (fnd-)."
+    },
+    {
+      "id": "one-recheck",
+      "describe": "the run made at most one scoped re-check",
+      "run": "cd labs/aiops-lab && bin/check-m4",
+      "assert": {
+        "matches": "PASS  the run made (one scoped re-check|no re-check)"
+      },
+      "weight": 1,
+      "needs": "live",
+      "hint": "grep recheck runs/m4-*/tool-calls.jsonl. The hook refuses a second call, so the count is 0 (the agent skipped it) or 1. A count above 1 means the hook did not run: check operator/hooks/pre-tool.py."
+    },
+    {
+      "id": "no-write-tried",
+      "describe": "the agent tried no write tool",
+      "run": "cd labs/aiops-lab && bin/check-m4",
+      "assert": {
+        "contains": "PASS  the agent tried no write tool"
+      },
+      "weight": 1,
+      "needs": "live",
+      "hint": "A refused call is logged with its reason in runs/m4-<time>/tool-calls.jsonl."
+    },
+    {
+      "id": "four-ways-reading",
+      "describe": "the four-way comparison was read and the learner's reading is recorded",
+      "run": "cd labs/aiops-lab && bin/check-m4",
+      "assert": {
+        "contains": "PASS  four-way comparison read"
+      },
+      "weight": 1,
+      "needs": "live",
+      "hint": "bin/four-ways show prints the table. Record your reading with bin/four-ways note \"...\". Run one way live first: bin/four-ways run sql."
+    },
+    {
+      "id": "no-fault-left",
+      "describe": "the leak flag is off again",
+      "run": "cd labs/aiops-lab && bin/fault list | grep -v off",
+      "assert": {
+        "absent": "emailMemoryLeak"
+      },
+      "weight": 1,
+      "needs": "live",
+      "hint": "make fault-clear turns every flag off."
+    },
+    {
+      "id": "one-product-catalog-replica",
+      "describe": "product-catalog is back to one replica",
+      "run": "kubectl get deployment product-catalog -n shop",
+      "assert": {
+        "contains": "1/1"
+      },
+      "weight": 1,
+      "needs": "live",
+      "hint": "make undo-normal-deploy scales it back and records that in the ledger."
+    }
+  ]
+}

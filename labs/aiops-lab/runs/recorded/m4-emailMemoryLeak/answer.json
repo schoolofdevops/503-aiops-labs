@@ -1,0 +1,40 @@
+{
+  "verdict": "answered",
+  "service": "email",
+  "value": 60.11,
+  "summary": "fnd-20261217T195518Z-email-memory: fault. No change is recorded for email in the last 60 minutes, yet the same pod (email-6c46c6cc47-57dhj, no restart or rollout) jumped from about 49.6 MiB to 60.1 MiB at 19:54:16Z and held there for three samples, 7.0 spreads above its baseline of 49.62 MiB. It is a flat step, not a growing leak, but nothing on record explains it as an expected change.",
+  "evidence": [
+    {
+      "id": "e1",
+      "kind": "state",
+      "query": "ctx changes 60 email",
+      "finding": "count 0: no recorded changes for email in the last 60 minutes, so no last good revision and no deploy to explain the shift."
+    },
+    {
+      "id": "e2",
+      "kind": "metric",
+      "query": "recheck email",
+      "finding": "Samples 19:51:44Z–19:53:43Z sat at 49.57–49.70 MiB; at 19:54:16Z the value stepped to 60.13, then 60.11 and 60.11 (newest 19:54:50Z). Baseline median 49.62 MiB, spread 1.489, latest is 7.0 spreads above it."
+    },
+    {
+      "id": "e3",
+      "kind": "state",
+      "query": "recheck email",
+      "finding": "The same single pod email-6c46c6cc47-57dhj is in every sample (pods_now 1), so the step did not come from a new pod or a rollout."
+    }
+  ],
+  "recent_changes": [],
+  "schema": "answer/v1",
+  "run": {
+    "id": "m4-20261218-012518",
+    "mode": "recorded",
+    "agent": "claude"
+  },
+  "tokens": {
+    "input": 28322,
+    "output": 1045
+  },
+  "cost_usd": 0.0816,
+  "duration_s": 13,
+  "turns": 4
+}

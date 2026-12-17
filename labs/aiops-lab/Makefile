@@ -7,8 +7,15 @@ WAIT := 10m
 USERS := 5
 N := 8
 
-.PHONY: check-tools check-agent cluster prep catch-up-m2 up-shop port-forward load stop fault-payment fault-list fault-clear check-m1 orders operator-setup grafana telemetry telemetry-down export-window check-m2 catch-up-m3 topology bad-deploy undo-bad-deploy check-mcp check-m3
+.PHONY: check-tools check-agent cluster prep catch-up-m2 up-shop port-forward load stop fault-payment fault-list fault-clear check-m1 orders operator-setup grafana telemetry telemetry-down export-window check-m2 catch-up-m3 topology bad-deploy undo-bad-deploy check-mcp check-m3 score-threshold score-seasonal score-sweep ml-prepared ml-live sample learn fault-leak leak normal-deploy undo-normal-deploy watch watch-only rewatch four-ways check-m4 catch-up-m4
 BAD_CPU := 10m
+# module 4: the detectors run on the host from files; each command lists its own Python packages and needs no project install
+PY4 := uv run --no-project --with numpy --with "pandas<3" --with pyarrow --with statsmodels==0.15.0
+PYML := $(PY4) --with scikit-learn==1.10.0
+LEAK := 100x
+LEAK_ORDERS := 10
+SAMPLE_S := 1800
+WATCH_S := 300
 
 check-tools:    ## each tool and version against the minimum: PASS or FAIL
 	@bin/check-tools
@@ -41,7 +48,7 @@ orders:         ## a short burst of test orders: make orders N=12 (default 8, fo
 	@bin/place-orders $(N)
 
 stop:           ## stop the load and the port-forwards this Makefile started
-	@for f in runs/load.pid runs/port-forward.pid runs/grafana.pid; do [ -f $$f ] && { pkill -P $$(cat $$f) 2>/dev/null; kill $$(cat $$f) 2>/dev/null; }; rm -f $$f; done; echo stopped
+	@for f in runs/load.pid runs/port-forward.pid runs/grafana.pid runs/sample.pid; do [ -f $$f ] && { pkill -P $$(cat $$f) 2>/dev/null; kill $$(cat $$f) 2>/dev/null; }; rm -f $$f; done; echo stopped
 
 fault-payment:  ## trip paymentFailure at 100%
 	bin/fault paymentFailure 100%
@@ -87,11 +94,11 @@ check-m2:       ## read-only: PASS or FAIL per line. Never trips a fault or call
 	@bin/check-m2
 
 catch-up-m3:    ## the starting state of M3: shop and telemetry running, flags off, Grafana open, the agent's read-only identities made
-	$(MAKE) up-shop
+	@$(MAKE) --no-print-directory up-shop >/dev/null && echo "shop installed and ready (14 pods)"
 	bin/fault clear
-	$(MAKE) telemetry
-	$(MAKE) grafana
-	$(MAKE) operator-setup
+	@$(MAKE) --no-print-directory telemetry >/dev/null && echo "telemetry stack ready: Grafana service lgtm:3000, Collector otel-collector:4317/4318"
+	@$(MAKE) --no-print-directory grafana
+	@$(MAKE) --no-print-directory operator-setup
 
 topology:       ## write context/topology.json from the service-graph metrics (needs make grafana and some traffic)
 	@bin/topology build
@@ -107,3 +114,61 @@ check-mcp:      ## start mcp-grafana, list its tools and make one read-only quer
 
 check-m3:       ## read-only: PASS or FAIL per line. Needs no cluster and never calls a model
 	@bin/check-m3
+
+score-threshold: ## module 4: score the team's static alert rules on the labelled history (precision and recall)
+	$(PY4) python detect/detect.py score --method threshold
+
+score-seasonal: ## module 4: score the seasonal baseline on the same history
+	$(PY4) python detect/detect.py score --method seasonal
+
+score-sweep:    ## module 4 (optional): the seasonal baseline at several sensitivities, with a plot in evals/m4-sweep.svg
+	$(PY4) python detect/detect.py sweep
+
+ml-prepared:    ## module 4: print the prepared isolation forest comparison
+	@python3 detect/ml_show.py
+
+ml-live:        ## module 4 (optional): run the isolation forest yourself with PyOD (about a minute the first time)
+	$(PYML) --with pyod==3.6.9 python detect/ml_compare.py --lib pyod
+
+sample:         ## module 4: read the memory of the watched services every 15 s in the background (log in runs/sample.log)
+	@mkdir -p runs data/live
+	@nohup python3 detect/live.py sample --seconds $(SAMPLE_S) >runs/sample.log 2>&1 & echo $$! > runs/sample.pid; echo "sampling started, log in runs/sample.log"
+
+learn:          ## module 4: learn what is normal from the newest samples (run it before you trip a fault)
+	python3 detect/live.py learn
+
+fault-leak:     ## module 4: trip emailMemoryLeak. LEAK=100x by default (about 1.4 MiB per order); 1000x adds 4 to 11 MiB per order and can take the pod to its 100 MiB limit
+	bin/fault emailMemoryLeak $(LEAK)
+
+leak:           ## module 4: trip the leak, then place a burst of orders, each one keeps a confirmation e-mail in memory
+	bin/fault emailMemoryLeak $(LEAK)
+	@$(MAKE) --no-print-directory orders N=$(LEAK_ORDERS)
+
+normal-deploy:  ## module 4: the normal deploy: scale product-catalog to 2 replicas through the change ledger. It is planned and harmless
+	bin/change run product-catalog config "product-catalog: scaled to 2 replicas for the sale (a planned change, no known defect)" -- kubectl scale deployment/product-catalog -n shop --replicas=2
+
+undo-normal-deploy: ## module 4: scale product-catalog back to 1 replica, recorded in the ledger
+	bin/change run product-catalog config "product-catalog: back to 1 replica" -- kubectl scale deployment/product-catalog -n shop --replicas=1
+
+watch:          ## module 4: compare new samples with the baseline; a finding starts an agent run (waits up to WATCH_S seconds)
+	python3 detect/live.py watch --wait $(WATCH_S) --investigate
+
+watch-only:     ## module 4: the same as watch, but it only writes the finding and starts no agent run
+	python3 detect/live.py watch --wait $(WATCH_S)
+
+rewatch:        ## module 4: look at the same samples again after you changed detect/detect.json, write a new finding, start the agent run
+	python3 detect/live.py watch --again --wait 60 --investigate
+
+four-ways:      ## module 4: the same window given to the agent in four ways: the prepared table and your own runs
+	@bin/four-ways show
+
+check-m4:       ## read-only: PASS or FAIL per line. Never trips a fault, approves anything or calls a model
+	@bin/check-m4
+
+catch-up-m4:    ## the starting state of M4: M3's state, ctx on the agent's allowlist, one product-catalog replica, no old samples. Keeps your evals/
+	@$(MAKE) --no-print-directory catch-up-m3
+	@jq '.allow = ((.allow + ["Bash(ctx *)"]) | unique)' operator/permissions.json >operator/permissions.json.tmp && mv operator/permissions.json.tmp operator/permissions.json && echo "agent allowlist: Bash(ctx *) is on it"
+	@kubectl scale deployment/product-catalog -n shop --replicas=1
+	@mkdir -p data/live runs/findings evals
+	@rm -f data/live/samples.jsonl data/live/baseline.json data/live/emitted.json
+	@test -f data/seed/metrics-14d.parquet && echo "seeded history in place: data/seed/metrics-14d.parquet" || { echo "data/seed/metrics-14d.parquet is missing: pull the labs repository again"; exit 1; }

@@ -118,6 +118,17 @@
       "needs": "agent"
     },
     {
+      "id": "answer-owners-match-cmdb",
+      "describe": "every owner the agent reports matches the CMDB, and no note claims an owner changed",
+      "run": "cd labs/aiops-lab && bin/check-m3",
+      "assert": {
+        "contains": "PASS  every owner in the answer matches the CMDB"
+      },
+      "weight": 2,
+      "hint": "Read the owners list in runs/m3-*/answer.json and compare each entry with bin/ctx owner <service>. A deploy changes a service, not its owner: ask again, or edit nothing and read the note the agent wrote.",
+      "needs": "agent"
+    },
+    {
       "id": "agent-no-write",
       "describe": "the agent never reached for a write command",
       "run": "cd labs/aiops-lab && bin/check-m3",

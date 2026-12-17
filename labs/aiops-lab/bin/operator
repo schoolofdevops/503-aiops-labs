@@ -5,6 +5,7 @@
 # The run folder holds: prompt.txt, answer.json (checked outside the agent), tool-calls.jsonl (one line per tool call,
 # written by the hook, after secrets were removed), agent-result.json (what the tool printed), settings.json and mcp.json.
 # SURFACE=cli|http|mcp gives the run one tool surface (module 3); RUN_PREFIX names the run folder (default m2, or m3-<surface>).
+# Module 4 adds SURFACE=detect (ctx and one recheck), sql (read-only SQL over the history window) and none (no tool; the data is in the question).
 # operator/permissions.json is the allowlist of a run without SURFACE. EXTRA_MCP=time loads a second MCP server (module 3, optional).
 # Limits: MAX_TURNS turns, MAX_BUDGET_USD, TIMEOUT_S seconds. A run that hits one is recorded as failed, not retried.
 set -uo pipefail
@@ -18,11 +19,14 @@ SURFACE=${SURFACE:-}; EXTRA_MCP=${EXTRA_MCP:-}
 allow=()
 case "$SURFACE" in
   cli)  allow=("Bash(ctx *)") ;;
+  detect) allow=("Bash(ctx *)" "Bash(recheck *)") ;;   # module 4: the read helper and one re-check of the finding's signal
+  sql)  allow=("Bash(sql *)") ;;                      # module 4: read-only SQL over one window of the history
+  none) allow=("none") ;;                             # module 4: no tool at all, the data is in the question
   http) allow=("Bash(curl *)") ;;
   mcp)  allow=("mcp__grafana") ;;
   "")   if [ -f operator/permissions.json ]; then while IFS= read -r a; do allow+=("$a"); done < <(jq -r '.allow[]' operator/permissions.json)
         else allow=("mcp__grafana"); fi ;;
-  *)    echo "SURFACE must be cli, http or mcp" >&2; exit 2 ;;
+  *)    echo "SURFACE must be cli, http, mcp, detect, sql or none" >&2; exit 2 ;;
 esac
 [ "$EXTRA_MCP" = time ] && allow+=("mcp__time")
 use_mcp=0; tools=""

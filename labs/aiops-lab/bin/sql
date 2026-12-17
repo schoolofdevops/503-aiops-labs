@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# bin/sql "<SELECT ...>"   read-only SQL over one window of the seeded history, for a person or for the agent (module 4).
+#   table metrics(ts, series, value): ts is UTC text such as 2026-12-10T06:00:00Z. The label and event columns are not here.
+#   bin/sql "select series, count(*), min(value), max(value) from metrics group by 1"
+# The window is SQL_START to SQL_END (default: Thursday 10 Dec 00:00 to Saturday 12 Dec 12:00, UTC). Needs the duckdb command.
+# Made to be handed to an agent, in layers: the hook allows only this command; the query must be one SELECT or WITH statement with no
+# semicolon; the window is copied into an in-memory database first; then DuckDB is told to refuse file and network access and to
+# stop changing its settings (the order follows DuckDB's guide to securing DuckDB). The guide says these settings are not a
+# substitute for proper sandboxing, so the table also holds nothing secret: only ts, series and value of the seeded history.
+# At most 200 rows come back.
+set -uo pipefail
+cd "$(dirname "$0")/.."
+q=${1:?usage: bin/sql "select ... from metrics ..."}
+case "$q" in *";"*|*$'\n'*) echo "sql: one statement, no semicolon, one line" >&2; exit 2 ;; esac
+shopt -s nocasematch
+[[ "$q" =~ ^[[:space:]]*(select|with)[[:space:]] ]] || { echo "sql: the statement must start with select or with" >&2; exit 2; }
+shopt -u nocasematch
+START=${SQL_START:-2026-12-10T00:00:00Z}; END=${SQL_END:-2026-12-12T12:00:00Z}
+SRC=${SQL_SOURCE:-data/seed/metrics-14d.parquet}
+[ -f "$SRC" ] || { echo "sql: $SRC not found" >&2; exit 1; }
+duckdb -no-agent :memory: -json -c "CREATE TABLE metrics AS SELECT strftime(ts AT TIME ZONE 'UTC', '%Y-%m-%dT%H:%M:%SZ') AS ts, series, value FROM read_parquet('$SRC') WHERE ts >= TIMESTAMPTZ '$START' AND ts < TIMESTAMPTZ '$END' ORDER BY series, ts; SET enable_external_access=false; SET disabled_filesystems='LocalFileSystem'; SET lock_configuration=true; SELECT * FROM ($q) AS q LIMIT 200"

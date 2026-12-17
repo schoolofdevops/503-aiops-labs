@@ -1,0 +1,85 @@
+{
+  "note": "Prepared result, made by detect/ml_compare.py --write on the seeded history in data/seed/. The data is synthetic: read the pattern, not the numbers.",
+  "library": "scikit-learn 1.10.0",
+  "trees": 200,
+  "contamination": 0.05,
+  "random_state": 0,
+  "scored": "second week, whole system",
+  "detectors": {
+    "seasonal baseline": {
+      "episodes": 3,
+      "true_episodes": 2,
+      "false_episodes": 1,
+      "events": [
+        "emailMemoryLeak",
+        "orderLatencyDecoupling",
+        "paymentSlowdown"
+      ],
+      "events_found": [
+        "emailMemoryLeak",
+        "paymentSlowdown"
+      ],
+      "events_missed": [
+        "orderLatencyDecoupling"
+      ],
+      "precision": 0.667,
+      "recall": 0.667
+    },
+    "isolation forest on raw values": {
+      "episodes": 4,
+      "true_episodes": 3,
+      "false_episodes": 1,
+      "events": [
+        "emailMemoryLeak",
+        "orderLatencyDecoupling",
+        "paymentSlowdown"
+      ],
+      "events_found": [
+        "emailMemoryLeak",
+        "paymentSlowdown"
+      ],
+      "events_missed": [
+        "orderLatencyDecoupling"
+      ],
+      "precision": 0.75,
+      "recall": 0.667
+    },
+    "isolation forest on all four misses": {
+      "episodes": 7,
+      "true_episodes": 6,
+      "false_episodes": 1,
+      "events": [
+        "emailMemoryLeak",
+        "orderLatencyDecoupling",
+        "paymentSlowdown"
+      ],
+      "events_found": [
+        "emailMemoryLeak",
+        "paymentSlowdown"
+      ],
+      "events_missed": [
+        "orderLatencyDecoupling"
+      ],
+      "precision": 0.857,
+      "recall": 0.667
+    },
+    "isolation forest on two related misses": {
+      "episodes": 7,
+      "true_episodes": 5,
+      "false_episodes": 2,
+      "events": [
+        "emailMemoryLeak",
+        "orderLatencyDecoupling",
+        "paymentSlowdown"
+      ],
+      "events_found": [
+        "emailMemoryLeak",
+        "orderLatencyDecoupling",
+        "paymentSlowdown"
+      ],
+      "events_missed": [],
+      "precision": 0.714,
+      "recall": 1.0
+    }
+  }
+}

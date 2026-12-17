@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "finding/v1",
+  "description": "What a detector hands to the next stage. One finding is one abnormal signal on one service. It starts an agent run. It is not an alert and not a diagnosis.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "id", "ts", "detector", "service", "signal", "unit", "observed", "expected", "score", "window"],
+  "properties": {
+    "schema": {"enum": ["finding/v1"]},
+    "id": {"type": "string", "description": "fnd-<UTC time>-<service>-<signal>"},
+    "ts": {"type": "string", "description": "when the finding was written, UTC"},
+    "detector": {
+      "type": "object", "additionalProperties": false, "required": ["name", "method"],
+      "properties": {"name": {"type": "string"}, "method": {"enum": ["threshold", "seasonal", "short-baseline"]}}
+    },
+    "service": {"type": "string"},
+    "signal": {"type": "string", "description": "what was measured, such as memory_mib"},
+    "unit": {"type": "string"},
+    "observed": {"type": "number", "description": "the latest value in the window"},
+    "expected": {"type": "number", "description": "what the baseline expected"},
+    "score": {"type": "number", "description": "the miss in robust standard deviations (a z-score), signed"},
+    "window": {
+      "type": "object", "additionalProperties": false, "required": ["start", "end"],
+      "properties": {"start": {"type": "string"}, "end": {"type": "string"}}
+    },
+    "recent_change": {
+      "type": "object", "additionalProperties": false, "required": ["id", "service", "summary", "minutes_before"],
+      "description": "present only when the change-ledger join is on and the ledger holds a change for this service just before the window. Evidence to weigh, never a reason to drop the finding.",
+      "properties": {"id": {"type": "string"}, "service": {"type": "string"}, "kind": {"type": "string"}, "summary": {"type": "string"}, "minutes_before": {"type": "number"}}
+    }
+  }
+}

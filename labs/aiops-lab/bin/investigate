@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# bin/investigate <finding.json>   start one agent run from a finding (module 4). `make watch` calls it for you.
+# The finding is checked against schemas/finding.schema.json first, so a malformed one costs no model call. The run is
+# read-only and has two helpers: ctx (what changed) and recheck (one look at the newest samples). Limits come from bin/operator.
+# With no claude or codex command on this machine the run cannot start; read the recorded run in runs/recorded/ instead.
+set -uo pipefail
+cd "$(dirname "$0")/.."
+f=${1:?usage: bin/investigate runs/findings/<finding>.json}
+python3 detect/finding.py check "$f" >/dev/null || { python3 detect/finding.py check "$f"; exit 1; }
+id=$(jq -r .id "$f")
+agent=${AGENT:-claude}
+if ! command -v "$agent" >/dev/null 2>&1; then
+  echo "no $agent command here: replay-only. The recorded runs are in runs/recorded/m4-emailMemoryLeak and runs/recorded/m4-normalDeploy."
+  exit 0
+fi
+echo "finding $id starts an agent run"
+SURFACE=detect RUN_PREFIX=m4 bin/operator "$(python3 detect/finding.py prompt "$f")"

@@ -1,0 +1,40 @@
+A detector raised this finding (finding/v1). Decide whether it is a fault or an expected change.
+{
+  "schema": "finding/v1",
+  "id": "fnd-20261217T195840Z-product-catalog-memory",
+  "ts": "2026-12-17T19:58:40Z",
+  "detector": {
+    "name": "live-short-baseline",
+    "method": "short-baseline"
+  },
+  "service": "product-catalog",
+  "signal": "memory_mib",
+  "unit": "MiB",
+  "observed": 26.77,
+  "expected": 17.96,
+  "score": 8.81,
+  "window": {
+    "start": "2026-12-17T19:57:49Z",
+    "end": "2026-12-17T19:58:20Z"
+  },
+  "recent_change": {
+    "id": "chg-20261217T195652Z-product-catalog",
+    "service": "product-catalog",
+    "kind": "config",
+    "summary": "product-catalog: scaled to 2 replicas for the sale (a planned change, no known defect) (last good revision 1)",
+    "minutes_before": 0
+  }
+}
+How to work:
+1. Run `ctx changes 60 product-catalog` to read the recorded changes for the service.
+2. You may make ONE re-check with `recheck product-catalog`. It prints the newest samples of this signal. A second call is refused.
+3. Answer in the answer format. Put the service in `service` and the latest observed value in `value`. List every recorded change you used under `recent_changes`.
+4. The summary must start with the finding id, then say `fault` or `expected change`, then give the evidence in two sentences or fewer.
+A recent change is evidence to weigh, not proof of the cause, and not a reason to stay silent. If the evidence cannot settle it, the verdict is `not_enough_evidence`.
+The detector joined this change to the finding: chg-20261217T195652Z-product-catalog (product-catalog: scaled to 2 replicas for the sale (a planned change, no known defect) (last good revision 1)), 0 minutes before the window.
+
+Tool surface for this run: Bash, for two helpers and nothing else.
+ctx changes [minutes] [service]   recorded changes, with the last good revision (default 60 minutes)
+ctx calls <service>, ctx depends <service>, ctx owner <service>   topology and owners
+recheck <service>                 the newest memory samples of the service, its baseline and the trend. You may call it ONCE.
+Each command prints JSON.

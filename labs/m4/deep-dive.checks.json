@@ -1,0 +1,28 @@
+{
+  "checks": [
+    {
+      "id": "oneliners-run",
+      "describe": "the two one-line baselines scored on the labelled history",
+      "run": "cd labs/aiops-lab && uv run --no-project --with numpy --with \"pandas<3\" --with pyarrow python detect/oneliners.py",
+      "assert": {"contains": "squared difference"},
+      "weight": 1,
+      "hint": "Needs uv and the file data/seed/metrics-14d.parquet. The first run downloads numpy, pandas and pyarrow."
+    },
+    {
+      "id": "mstl-demo-run",
+      "describe": "the MSTL demonstration prints a score for each place it looks at",
+      "run": "cd labs/aiops-lab && uv run --no-project --with numpy --with \"pandas<3\" --with pyarrow --with statsmodels==0.15.0 python detect/mstl_demo.py",
+      "assert": {"contains": "Monday 07 Dec"},
+      "weight": 1,
+      "hint": "statsmodels 0.15.0 is pinned in the command. The fit takes about ten seconds."
+    },
+    {
+      "id": "contamination-sweep-run",
+      "describe": "the isolation forest runs at a different contamination",
+      "run": "cd labs/aiops-lab && uv run --no-project --with numpy --with \"pandas<3\" --with pyarrow --with statsmodels==0.15.0 --with scikit-learn==1.10.0 python detect/ml_compare.py --contamination 0.10",
+      "assert": {"contains": "contamination 0.10"},
+      "weight": 1,
+      "hint": "detect/ml_compare.py --contamination 0.10 prints the same table at a different guess for how much of the data is abnormal."
+    }
+  ]
+}

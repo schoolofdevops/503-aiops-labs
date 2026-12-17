@@ -1,0 +1,38 @@
+{
+  "checks": [
+    {
+      "id": "pyod-forest-ran",
+      "describe": "the isolation forest ran from PyOD and saved its table",
+      "run": "cd labs/aiops-lab && jq -r 'keys[]' evals/m4-ml-live.json",
+      "assert": {"contains": "isolation forest on two related misses"},
+      "weight": 1,
+      "needs": "live",
+      "hint": "make ml-live. The first run downloads PyOD and scikit-learn."
+    },
+    {
+      "id": "sweep-has-eight-points",
+      "describe": "the sensitivity sweep has eight points and a plot",
+      "run": "cd labs/aiops-lab && jq -r 'length' evals/m4-sweep.json && ls evals/m4-sweep.svg",
+      "assert": {"matches": "^8\\n[\\s\\S]*m4-sweep\\.svg"},
+      "weight": 1,
+      "hint": "make score-sweep writes evals/m4-sweep.json and evals/m4-sweep.svg."
+    },
+    {
+      "id": "templates-mined",
+      "describe": "Drain3 turned log lines into templates",
+      "run": "cd labs/aiops-lab && jq -r 'length' evals/m4-templates.json",
+      "assert": {"matches": "^[1-9][0-9]*$"},
+      "weight": 1,
+      "hint": "Export a window first (make export-window), then run the Drain3 command in the lab."
+    },
+    {
+      "id": "replay-flagged-slowdown",
+      "describe": "the recorded intlShippingSlowdown window was replayed and the shipping latency was flagged",
+      "run": "cd labs/aiops-lab && jq -r '.flagged_points' evals/m4-replay.json",
+      "assert": {"matches": "^[1-9][0-9]*$"},
+      "weight": 1,
+      "needs": "live",
+      "hint": "bin/fault intlShippingSlowdown 5sec, make orders N=20, then the replay command in the lab. flagged_points is 0 when the flag did not slow the orders."
+    }
+  ]
+}

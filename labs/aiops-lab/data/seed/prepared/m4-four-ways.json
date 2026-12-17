@@ -1,0 +1,53 @@
+{
+  "note": "Recorded once by the course author with bin/four-ways run <way>. Tokens, cost and time vary from run to run and with the model in operator/agent.env.",
+  "runs": {
+    "sql": {
+      "run": "m4-sql-20261218-011332",
+      "input_chars": 578,
+      "tokens_in": 44703,
+      "tokens_out": 901,
+      "cost_usd": 0.1032,
+      "seconds": 13,
+      "tool_calls": 2,
+      "correct": true,
+      "service": "email",
+      "value": 73.828
+    },
+    "raw": {
+      "run": "m4-raw-20261218-011349",
+      "input_chars": 24672,
+      "tokens_in": 27791,
+      "tokens_out": 1149,
+      "cost_usd": 0.1619,
+      "seconds": 13,
+      "tool_calls": 0,
+      "correct": true,
+      "service": "email",
+      "value": 73.828
+    },
+    "summary": {
+      "run": "m4-summary-20261218-011402",
+      "input_chars": 799,
+      "tokens_in": 11611,
+      "tokens_out": 1246,
+      "cost_usd": 0.066,
+      "seconds": 15,
+      "tool_calls": 0,
+      "correct": true,
+      "service": "email",
+      "value": 73.8
+    },
+    "detector": {
+      "run": "m4-detector-20261218-011417",
+      "input_chars": 713,
+      "tokens_in": 11544,
+      "tokens_out": 1090,
+      "cost_usd": 0.0625,
+      "seconds": 12,
+      "tool_calls": 0,
+      "correct": true,
+      "service": "email",
+      "value": 73.83
+    }
+  }
+}

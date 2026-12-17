@@ -11,4 +11,4 @@ if curl -s -m 3 -o /dev/null "localhost:${ports%%:*}"; then echo "localhost:${po
 nohup bash -c "while :; do kubectl port-forward -n $ns svc/$svc $ports; sleep 1; done" >"runs/$name.log" 2>&1 &
 echo $! > "runs/$name.pid"
 sleep 3
-echo "port-forward $name started on localhost:${ports%%:*}"
+echo "$name started on localhost:${ports%%:*}"

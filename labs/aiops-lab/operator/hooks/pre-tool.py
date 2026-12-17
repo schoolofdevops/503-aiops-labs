@@ -10,6 +10,21 @@ CURL_FLAGS = {"-s", "-S", "-sS", "-G", "--get", "-f", "--fail"}
 CURL_VALUE_FLAGS = {"-H", "--header", "--data-urlencode", "-m", "--max-time"}
 
 
+def rechecks_used():
+    """how many `recheck` calls this run has already made (module 4 allows one)"""
+    log = os.path.join(os.environ.get("OPERATOR_RUN_DIR", "."), "tool-calls.jsonl")
+    n = 0
+    if os.path.exists(log):
+        for line in open(log):
+            try:
+                row = json.loads(line)
+                if "seq" in row and str(json.loads(row["input"]).get("command", "")).split()[:1] == ["recheck"]:
+                    n += 1
+            except (ValueError, KeyError, AttributeError):
+                continue
+    return n
+
+
 def bash_reason(cmd):
     """Why a Bash command is refused, or None. Only `ctx <read command>` and a GET to the Grafana datasource proxy pass."""
     if "\n" in cmd or "\r" in cmd:
@@ -30,6 +45,15 @@ def bash_reason(cmd):
         if len(tokens) > 4 or not all(WORD.match(t) for t in tokens[2:]):
             return "ctx: arguments must be at most two plain words"
         return None
+    if tokens[0] == "recheck":
+        if len(tokens) != 2 or not WORD.match(tokens[1]):
+            return "recheck: one service name"
+        if rechecks_used() >= 1:
+            return "recheck: one re-check per run is allowed, and it has been used"
+        return None
+    if tokens[0] == "sql":
+        # bin/sql accepts one SELECT or WITH statement and runs it in a locked, read-only DuckDB; the hook only checks the shape
+        return None if len(tokens) == 2 else "sql: exactly one quoted statement"
     if tokens[0] == "curl":
         i, urls = 1, 0
         while i < len(tokens):
@@ -53,7 +77,7 @@ def bash_reason(cmd):
             else:
                 return "curl: only GET requests to the Grafana data source proxy on localhost:3000 are allowed (%s)" % t[:40]
         return None if urls == 1 else "curl: exactly one URL is needed"
-    return "only ctx (read commands) and curl to the Grafana API are allowed through Bash"
+    return "only ctx (read commands), recheck, sql and curl to the Grafana API are allowed through Bash"
 
 
 call = json.load(sys.stdin)

@@ -1,0 +1,36 @@
+{
+  "history": "data/seed/metrics-14d.parquet",
+  "min_run": 2,
+  "gap_points": 4,
+  "grace_points": 4,
+  "threshold": {
+    "checkout_p95_ms": {
+      "above": 300
+    },
+    "email_memory_mib": {
+      "above": 85
+    }
+  },
+  "seasonal": {
+    "season_points": 672,
+    "smooth_points": 5,
+    "k": 4.0
+  },
+  "join_change_ledger": false,
+  "ledger_window_minutes": 720,
+  "live": {
+    "namespace": "shop",
+    "step_s": 15,
+    "learn_minutes": 2,
+    "z_threshold": 5.0,
+    "consecutive": 3,
+    "floor_pct": 0.03,
+    "floor_mib": 1.0,
+    "ledger_window_minutes": 30,
+    "services": [
+      "email",
+      "product-catalog"
+    ]
+  },
+  "score_from_point": 672
+}

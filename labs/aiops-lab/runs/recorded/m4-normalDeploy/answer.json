@@ -1,0 +1,48 @@
+{
+  "verdict": "answered",
+  "service": "product-catalog",
+  "value": 26.77,
+  "summary": "fnd-20261217T195840Z-product-catalog-memory: expected change. The service total went from 17.99 to 26.77 MiB because a second pod (ttwzp, 8.79 MiB) started right after the planned scale to 2 replicas at 19:56:52Z. The original pod kn9n8 stayed flat at 17.98 MiB, and the change ledger shows revision 1 before and after, so this was a scale-out, not a new build.",
+  "evidence": [
+    {
+      "id": "e1",
+      "kind": "state",
+      "query": "ctx changes 60 product-catalog",
+      "finding": "One change in 60 min: 2026-12-17T19:56:52Z config, 'scaled to 2 replicas for the sale (a planned change, no known defect)', last_good_revision 1, new_revision 1, actor unknown."
+    },
+    {
+      "id": "e2",
+      "kind": "metric",
+      "query": "recheck product-catalog",
+      "finding": "Total memory held at 17.95–17.99 MiB with 1 pod up to 19:56:52Z, then rose to 25.94 MiB at 19:57:11Z when pod ttwzp appeared; latest is 26.77 MiB at 19:58:20Z, with pods_now=2."
+    },
+    {
+      "id": "e3",
+      "kind": "metric",
+      "query": "recheck product-catalog",
+      "finding": "Per pod: kn9n8 stays flat at 17.98 MiB. The new pod ttwzp went from 7.96 to 8.79 MiB in about 70 s, a small warm-up climb that is still well below the original pod. Baseline median 17.96 MiB (spread 1.0) was measured with one pod."
+    }
+  ],
+  "recent_changes": [
+    {
+      "service": "product-catalog",
+      "at": "2026-12-17T19:56:52Z",
+      "kind": "config",
+      "summary": "Scaled to 2 replicas for the sale (a planned change, no known defect); revision unchanged at 1.",
+      "last_good_revision": "1"
+    }
+  ],
+  "schema": "answer/v1",
+  "run": {
+    "id": "m4-20261218-012840",
+    "mode": "recorded",
+    "agent": "claude"
+  },
+  "tokens": {
+    "input": 29123,
+    "output": 1050
+  },
+  "cost_usd": 0.0771,
+  "duration_s": 12,
+  "turns": 4
+}
