@@ -1,0 +1,143 @@
+{
+  "checks": [
+    {
+      "id": "offline-tests",
+      "describe": "the receiver rules, the alert stand-in, the plugin build, the comparison and the hook changes pass their offline tests",
+      "run": "cd labs/aiops-lab && python3 -W ignore headless/test_m10.py 2>&1 | tail -3",
+      "assert": {
+        "contains": "OK"
+      },
+      "weight": 1,
+      "hint": "make test-m10 from labs/aiops-lab. A failure names the test. headless/, bin/operator and operator/hooks/pre-tool.py are read by the tests: restore them from the labs repository if you edited them."
+    },
+    {
+      "id": "receiver-answers",
+      "describe": "the receiver answers on localhost:9095",
+      "run": "cd labs/aiops-lab && curl -s http://localhost:9095/health",
+      "assert": {
+        "contains": "ok"
+      },
+      "weight": 1,
+      "hint": "make headless-up starts it. runs/m10/receiver.log has its start line or the error (a port already in use on 9095).",
+      "needs": "live"
+    },
+    {
+      "id": "receiver-needs-token",
+      "describe": "a POST without the token is refused",
+      "run": "cd labs/aiops-lab && curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:9095/alertmanager -d '{}'",
+      "assert": {
+        "contains": "401"
+      },
+      "weight": 1,
+      "hint": "The receiver must answer 401 without the Authorization header. 200 means an old receiver is running: make headless-down, then make headless-up.",
+      "needs": "live"
+    },
+    {
+      "id": "job-started-by-alert",
+      "describe": "a job was queued from an alert webhook and finished with a valid answer",
+      "run": "cd labs/aiops-lab && jq -s 'map(select(.event==\"finished\" and .state==\"done\")) | length >= 1' runs/m10/jobs.jsonl",
+      "assert": {
+        "contains": "true"
+      },
+      "weight": 3,
+      "hint": "runs/m10/jobs.jsonl is the receiver's log. No queued job: check make alert-probe (runs/m10/probe.log) and that Alertmanager can reach the host (make headless-pull is the fallback). A job that is not done: read its reason with make jobs.",
+      "needs": "live"
+    },
+    {
+      "id": "incident-by-headless-run",
+      "describe": "the incident was opened by a headless run, not a person",
+      "run": "cd labs/aiops-lab && jq -r '.tables.incident[].sys_created_by' runs/m9/itsm.json",
+      "assert": {
+        "contains": "agent:m10-"
+      },
+      "weight": 3,
+      "hint": "bin/itsm incident show <INC> names the creator. A creator of human:... means the incident was opened by hand. The ITSM must be running (make itsm-up).",
+      "needs": "live"
+    },
+    {
+      "id": "change-awaits-approval",
+      "describe": "a change request exists and no person has approved it (the agent cannot approve)",
+      "run": "cd labs/aiops-lab && jq -e '.tables.change_request | map(select((.approved_by // null) == null and .state != \"implemented\")) | length >= 1' runs/m9/itsm.json >/dev/null && echo unapproved",
+      "assert": {
+        "contains": "unapproved"
+      },
+      "weight": 2,
+      "hint": "bin/itsm change list. If the change is approved or implemented, someone ran the module 9 steps: make reset-m10 and repeat Part B.",
+      "needs": "live"
+    },
+    {
+      "id": "duplicate-dropped",
+      "describe": "the same webhook sent again was dropped as a duplicate and started no second run",
+      "run": "cd labs/aiops-lab && jq -s '[.[] | select(.event==\"duplicate\")] | length >= 1' runs/m10/jobs.jsonl",
+      "assert": {
+        "contains": "true"
+      },
+      "weight": 2,
+      "hint": "make replay-webhook sends saved webhook 1 again. It must answer status duplicate. If it answers queued the dedup window had passed or the receiver was restarted in between.",
+      "needs": "live"
+    },
+    {
+      "id": "handoff-on-limit",
+      "describe": "a run that hit its limit became a hand-off with a note and a ticket",
+      "run": "cd labs/aiops-lab && ls runs/m10/handoff/*.md && jq -r '.tables.incident[].short_description' runs/m9/itsm.json",
+      "assert": {
+        "contains": "agent did not complete"
+      },
+      "weight": 3,
+      "hint": "Part D: restart the receiver with TIMEOUT_S=5, replay the webhook, wait 20 s. runs/m10/handoff/ holds the note. A note with no ticket means the ITSM was down: the note says so.",
+      "needs": "live"
+    },
+    {
+      "id": "page-unaffected",
+      "describe": "the page for the alert is in the sink whatever the agent did",
+      "run": "cd labs/aiops-lab && curl -s http://localhost:9094/notifications",
+      "assert": {
+        "contains": "ServiceProbeFailing"
+      },
+      "weight": 2,
+      "hint": "make headless-alertmanager: the oncall receiver needs both webhooks (make headless-alertmanager). The sink on localhost:9094 is forwarded by make alertmanager.",
+      "needs": "live"
+    },
+    {
+      "id": "plugin-valid",
+      "describe": "the built plugin passes claude plugin validate",
+      "run": "cd labs/aiops-lab && claude plugin validate dist/aiops-operator 2>&1 | tail -3",
+      "assert": {
+        "contains": "Validation passed"
+      },
+      "weight": 2,
+      "hint": "make plugin builds dist/aiops-operator. A failure line names the file. Needs the claude command."
+    },
+    {
+      "id": "plugin-contents",
+      "describe": "the plugin holds nine skills, two subagents and the hooks, and no secret files",
+      "run": "cd labs/aiops-lab && ls dist/aiops-operator/skills | wc -l; ls dist/aiops-operator/agents; ls dist/aiops-operator/hooks; find dist/aiops-operator -name 'grafana.token' -o -name 'kubeconfig' -o -name 'agent.env' | wc -l",
+      "assert": {
+        "matches": "(?s)^\\s*9\\s.*rca\\.md.*hooks\\.json.*\\n\\s*0\\s*$"
+      },
+      "weight": 2,
+      "hint": "make plugin-list shows every file. Skills must be 9, agents triage.md and rca.md, hooks/hooks.json present, and the last count 0."
+    },
+    {
+      "id": "plugin-installed-clean",
+      "describe": "the plugin is installed in a clean profile",
+      "run": "cd labs/aiops-lab && jq -r '.plugins | keys[]' runs/m10/profile/plugins/installed_plugins.json",
+      "assert": {
+        "contains": "aiops-operator@aiops-team"
+      },
+      "weight": 2,
+      "hint": "make plugin-install makes runs/m10/profile and installs from dist/marketplace. It needs the claude command and no sign-in."
+    },
+    {
+      "id": "check-m10",
+      "describe": "the read-only check of the module prints no FAIL",
+      "run": "cd labs/aiops-lab && bin/check-m10 | grep -c '^FAIL' || true",
+      "assert": {
+        "contains": "0"
+      },
+      "weight": 1,
+      "hint": "make check-m10 names every missing piece.",
+      "needs": "live"
+    }
+  ]
+}

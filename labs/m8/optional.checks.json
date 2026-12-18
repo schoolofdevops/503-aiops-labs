@@ -1,0 +1,45 @@
+{
+  "checks": [
+    {
+      "id": "registry-denials-audited",
+      "describe": "the registry's refusals (not listed, out of range, precondition, duplicate) are in the audit record",
+      "run": "cd labs/aiops-lab && bin/remediate audit | grep -c refused",
+      "assert": {
+        "matches": "^[4-9]|^[1-9][0-9]"
+      },
+      "weight": 2,
+      "hint": "Optional: replay the registry denials. Each refusal writes a refused event with its code (bin/remediate audit)."
+    },
+    {
+      "id": "duplicate-refused",
+      "describe": "a duplicate request was refused while the first was open",
+      "run": "cd labs/aiops-lab && bin/remediate audit | grep duplicate",
+      "assert": {
+        "contains": "duplicate"
+      },
+      "weight": 1,
+      "hint": "Optional: ask twice for the same runbook and parameters; the second is refused with code duplicate."
+    },
+    {
+      "id": "stale-approval-refused",
+      "describe": "an expired approval was refused and the request marked expired",
+      "run": "cd labs/aiops-lab && bin/remediate audit | grep stale-approval",
+      "assert": {
+        "contains": "stale-approval"
+      },
+      "weight": 2,
+      "hint": "Optional: time-limited approval. Approve with --ttl 20s, wait 30 seconds, then bin/executor run <id>."
+    },
+    {
+      "id": "argo-template",
+      "describe": "the Argo Workflows template of the rollback runbook is applied",
+      "run": "kubectl get workflowtemplate runbook-rollback-deployment -n shop",
+      "assert": {
+        "contains": "runbook-rollback-deployment"
+      },
+      "weight": 1,
+      "hint": "Optional (16 GB): the Argo Workflows install and remediation/argo/rollback-workflowtemplate.yaml. Skip this check without Argo.",
+      "needs": "live"
+    }
+  ]
+}

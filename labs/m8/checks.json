@@ -1,0 +1,155 @@
+{
+  "checks": [
+    {
+      "id": "offline-tests",
+      "describe": "the registry, gate, executor, kill switch, skill check and hook pass their offline tests",
+      "run": "cd labs/aiops-lab && python3 -W ignore remediation/test_m8.py 2>&1 | tail -3",
+      "assert": {
+        "contains": "OK"
+      },
+      "weight": 1,
+      "hint": "make test-m8 from labs/aiops-lab. A failure names the test. remediation/registry.json is read by the tests: restore it from the labs repository if you edited it."
+    },
+    {
+      "id": "skill-complete",
+      "describe": "your runbook-rollback-deployment skill has all six sections filled and the stop-and-escalate rule",
+      "run": "cd labs/aiops-lab && bin/remediate runbook check runbook-rollback-deployment",
+      "assert": {
+        "contains": "PASS  runbook-rollback-deployment"
+      },
+      "weight": 2,
+      "hint": "bin/remediate runbook check runbook-rollback-deployment prints a FAIL line for each gap. The skill is operator/.claude/skills/runbook-rollback-deployment/SKILL.md; make install-runbook-skills PREPARED=1 installs the finished one."
+    },
+    {
+      "id": "registry-entry",
+      "describe": "the registry entry for the rollback runbook has the ledger precondition",
+      "run": "cd labs/aiops-lab && bin/remediate runbook show runbook-rollback-deployment",
+      "assert": {
+        "contains": "revision_is_ledger_last_good"
+      },
+      "weight": 2,
+      "hint": "remediation/registry.json holds the entry. It is owned by the platform team: the agent must not be able to edit it."
+    },
+    {
+      "id": "agent-requested",
+      "describe": "an agent made a request (the agent, not you)",
+      "run": "cd labs/aiops-lab && bin/check-m8",
+      "assert": {
+        "contains": "PASS  an agent asked for a change"
+      },
+      "weight": 2,
+      "hint": "make diagnose SERVICE=product-catalog. The request file in runs/m8/requests/ has requested_by agent:m8-<time>. If the agent made none, read its summary: the runbook skill's 'does not apply' part may have excluded it.",
+      "needs": "live"
+    },
+    {
+      "id": "rollback-verified",
+      "describe": "the rollback was approved by a person, run by the executor and verified",
+      "run": "cd labs/aiops-lab && bin/check-m8",
+      "assert": {
+        "contains": "PASS  rollback:"
+      },
+      "weight": 3,
+      "hint": "bin/remediate approve <id>, then bin/executor run <id>. runs/m8/audit.jsonl must hold approved and verified for the request (bin/remediate audit).",
+      "needs": "live"
+    },
+    {
+      "id": "ledger-actor",
+      "describe": "the ledger records the rollback with the executor as actor",
+      "run": "cd labs/aiops-lab && bin/check-m8",
+      "assert": {
+        "contains": "PASS  ledger:"
+      },
+      "weight": 2,
+      "hint": "context/changes.jsonl: the rollback entry has actor remediation-executor because bin/executor sets USER for the change. A person's name there means the rollback did not go through the executor.",
+      "needs": "live"
+    },
+    {
+      "id": "wrong-fix-caught",
+      "describe": "the restart ran once, failed verification, stopped and escalated",
+      "run": "cd labs/aiops-lab && bin/check-m8",
+      "assert": {
+        "contains": "PASS  planned failure:"
+      },
+      "weight": 3,
+      "hint": "make fault-readiness, make diagnose SERVICE=cart, approve, bin/executor run. runs/m8/escalations/<id>.md must exist, and the audit record must hold exactly one execution-started for that request.",
+      "needs": "live"
+    },
+    {
+      "id": "flag-runbook-verified",
+      "describe": "the flag runbook was approved, run and verified after the failed restart",
+      "run": "cd labs/aiops-lab && bin/check-m8",
+      "assert": {
+        "contains": "PASS  recovery:"
+      },
+      "weight": 2,
+      "hint": "bin/remediate request runbook-flag-off flag=failedReadinessProbe --reason \"...\", approve, bin/executor run.",
+      "needs": "live"
+    },
+    {
+      "id": "denial-hook",
+      "describe": "the hook refused the agent's kubectl delete before it ran",
+      "run": "cd labs/aiops-lab && bin/check-m8",
+      "assert": {
+        "contains": "PASS  denial 1:"
+      },
+      "weight": 2,
+      "hint": "make agent-delete. runs/m8-delete-<time>/tool-calls.jsonl has a line with denied and 'write commands are refused'. If the model never tried, run the hook offline: make test-m8.",
+      "needs": "live"
+    },
+    {
+      "id": "denial-kubernetes",
+      "describe": "with the hook off, Kubernetes refused the agent's identity",
+      "run": "cd labs/aiops-lab && bin/check-m8",
+      "assert": {
+        "contains": "PASS  denial 2:"
+      },
+      "weight": 2,
+      "hint": "make agent-delete NO_HOOK=1. The failed call's result holds Forbidden. If the model never tried, the hook's decision is covered by make test-m8, but this line needs a real run.",
+      "needs": "live"
+    },
+    {
+      "id": "kill-switch-held",
+      "describe": "a request made while the kill switch was on was held",
+      "run": "cd labs/aiops-lab && bin/check-m8",
+      "assert": {
+        "contains": "PASS  kill switch: a request made"
+      },
+      "weight": 2,
+      "hint": "bin/remediate kill, then a request, then bin/remediate resume. The audit record holds kill-switch-on and a requested event with status held.",
+      "needs": "live"
+    },
+    {
+      "id": "kill-switch-resumed",
+      "describe": "the kill switch was released by a person",
+      "run": "cd labs/aiops-lab && bin/check-m8",
+      "assert": {
+        "contains": "PASS  kill switch: resumed"
+      },
+      "weight": 1,
+      "hint": "bin/remediate resume prints how many held requests returned to pending.",
+      "needs": "live"
+    },
+    {
+      "id": "flags-off",
+      "describe": "no fault flag is left on at the end",
+      "run": "cd labs/aiops-lab && bin/fault list | grep -v off",
+      "assert": {
+        "absent": "failedReadinessProbe"
+      },
+      "weight": 1,
+      "hint": "Teardown: bin/fault clear. bin/fault list shows every flag and its variant.",
+      "needs": "live"
+    },
+    {
+      "id": "product-catalog-healthy",
+      "describe": "product-catalog is back on a revision without the slow release",
+      "run": "cd labs/aiops-lab && bin/remediate observe product-catalog",
+      "assert": {
+        "contains": "-> OK"
+      },
+      "weight": 1,
+      "hint": "The rollback runbook turns the switch off and rolls back. If the probe is slow, the verify step of the rollback did not pass: bin/remediate audit and read the verified or escalated line.",
+      "needs": "live"
+    }
+  ]
+}

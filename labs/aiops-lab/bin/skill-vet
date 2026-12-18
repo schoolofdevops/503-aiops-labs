@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# bin/skill-vet lock|check|review|install <skill-folder>   hash lock, text review and checked install of a skill (module 11).
+exec python3 "$(dirname "$0")/../security/skillvet.py" "$@"

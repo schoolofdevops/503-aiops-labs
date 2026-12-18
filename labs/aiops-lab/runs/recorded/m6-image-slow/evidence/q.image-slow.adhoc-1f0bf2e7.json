@@ -1,0 +1,157 @@
+{
+ "kind": "query",
+ "export": "image-slow",
+ "query": "SELECT service, metric, count(*) AS n, min(value) AS lo, max(value) AS hi FROM metrics GROUP BY service, metric ORDER BY service, metric",
+ "ran_at": "2026-12-18T12:13:44Z",
+ "row_count": 21,
+ "rows": [
+  {
+   "service": "cart",
+   "metric": "calls_per_s",
+   "n": 21,
+   "lo": 5.667044469631309,
+   "hi": 8.777972843840976
+  },
+  {
+   "service": "cart",
+   "metric": "p95_ms",
+   "n": 21,
+   "lo": 49.42222222222216,
+   "hi": 95.83999999999989
+  },
+  {
+   "service": "checkout",
+   "metric": "calls_per_s",
+   "n": 21,
+   "lo": 1.799320256791879,
+   "hi": 4.222316051467811
+  },
+  {
+   "service": "checkout",
+   "metric": "p95_ms",
+   "n": 21,
+   "lo": 121.26315789473674,
+   "hi": 254.52307692307696
+  },
+  {
+   "service": "flagd",
+   "metric": "calls_per_s",
+   "n": 21,
+   "lo": 6.311531879903105,
+   "hi": 10.889130869574881
+  },
+  {
+   "service": "flagd",
+   "metric": "errors_per_s",
+   "n": 21,
+   "lo": 0.0,
+   "hi": 0.022728305832083278
+  },
+  {
+   "service": "flagd",
+   "metric": "p95_ms",
+   "n": 21,
+   "lo": 7.434146341463408,
+   "hi": 17.9478260869565
+  },
+  {
+   "service": "frontend",
+   "metric": "calls_per_s",
+   "n": 21,
+   "lo": 6.689334844545193,
+   "hi": 15.986303806474567
+  },
+  {
+   "service": "frontend",
+   "metric": "p95_ms",
+   "n": 21,
+   "lo": 214.96470588235277,
+   "hi": 586.2400000000014
+  },
+  {
+   "service": "frontend-proxy",
+   "metric": "calls_per_s",
+   "n": 21,
+   "lo": 4.4447407604951445,
+   "hi": 8.466666666666665
+  },
+  {
+   "service": "frontend-proxy",
+   "metric": "errors_per_s",
+   "n": 21,
+   "lo": 0.0,
+   "hi": 0.0
+  },
+  {
+   "service": "frontend-proxy",
+   "metric": "p95_ms",
+   "n": 21,
+   "lo": 288.42666666666634,
+   "hi": 4588.799999999994
+  },
+  {
+   "service": "image-provider",
+   "metric": "calls_per_s",
+   "n": 21,
+   "lo": 0.2443521336384033,
+   "hi": 0.6888123541828685
+  },
+  {
+   "service": "image-provider",
+   "metric": "p95_ms",
+   "n": 21,
+   "lo": 1.8999999999999997,
+   "hi": 1.9000000000000001
+  },
+  {
+   "service": "payment",
+   "metric": "calls_per_s",
+   "n": 21,
+   "lo": 0.0,
+   "hi": 0.06818491749624983
+  },
+  {
+   "service": "payment",
+   "metric": "errors_per_s",
+   "n": 21,
+   "lo": 0.0,
+   "hi": 0.022728305832083278
+  },
+  {
+   "service": "payment",
+   "metric": "p95_ms",
+   "n": 7,
+   "lo": 16384.0,
+   "hi": 16384.0
+  },
+  {
+   "service": "product-catalog",
+   "metric": "calls_per_s",
+   "n": 21,
+   "lo": 2.4890548258772807,
+   "hi": 6.225542511561723
+  },
+  {
+   "service": "product-catalog",
+   "metric": "p95_ms",
+   "n": 21,
+   "lo": 45.17647058823523,
+   "hi": 145.3714285714285
+  },
+  {
+   "service": "shipping",
+   "metric": "calls_per_s",
+   "n": 21,
+   "lo": 0.15549681231534757,
+   "hi": 0.3777861730260673
+  },
+  {
+   "service": "shipping",
+   "metric": "p95_ms",
+   "n": 21,
+   "lo": 29.02857142857143,
+   "hi": 30.4
+  }
+ ],
+ "id": "q:image-slow/adhoc-1f0bf2e7"
+}

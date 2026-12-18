@@ -1,0 +1,25 @@
+{
+ "kind": "record",
+ "export": "image-slow",
+ "topology_generated_at": "2026-12-17T18:39:19Z",
+ "services_with_latency": 8,
+ "note": "a score says where to look first; it is not a verdict",
+ "candidates": [
+  {
+   "service": "frontend-proxy",
+   "base_ms": 389.2,
+   "peak_ms": 7987.2,
+   "ratio": 20.5,
+   "onset_utc": "09:33:33",
+   "origin": true,
+   "callers_slower": [],
+   "change": null,
+   "findings": [],
+   "score": 4,
+   "why": [
+    "no service it calls got slower first"
+   ]
+  }
+ ],
+ "id": "rank:image-slow"
+}

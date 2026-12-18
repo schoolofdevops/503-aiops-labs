@@ -1,0 +1,3 @@
+# What bin/schedule stands for on a real host. Every Monday at 06:00 (host time), write the capacity review. Install it with `crontab -e`.
+# The job needs the forward to valkey-cart and the agent sign-in in the environment cron gives it, so use absolute paths and put the key in operator/agent.env.
+0 6 * * 1  cd /opt/aiops-lab && make valkey-forward >/dev/null && capacity/review-job.sh >> runs/schedule.log 2>&1

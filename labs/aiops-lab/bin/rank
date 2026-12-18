@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+"""bin/rank candidates: rank the services that could hold the root cause of a slowdown (module 6). It only reads.
+
+Inputs: the export (p95_ms per service, data/exports/latest or RCA_EXPORT), context/topology.json (who calls whom),
+context/changes.jsonl (the change ledger) and runs/findings/ (detector findings). A service is slower when its p95 passes
+3 times its own baseline (median of the first third of the window) by more than 20 ms, for 3 points in a row (45 s); its
+onset is the first of those points, so a single warm-up spike at the start of the window is not an onset. Points, one rule per line:
+  +3  slower, and no service it calls got slower first        (the slowdown does not come from below it)
+  +1  slower and not in the topology                          (nothing connects it to anyone: the position is unknown)
+  +1  for each service that calls it and is also slower, at most 2   (users feel it)
+  +3  a deploy to the service in the 30 minutes before its onset; +1 for a config change
+  +1  for each detector finding on the service in the window, at most 2;  +1 when p95 is at least 5 times the baseline
+The score says where to look first. It is not a verdict: nothing here proves that the change caused the slowdown.
+Saves the table as evidence rank:<export>. Standard library only; needs duckdb."""
+import datetime as dt
+import glob
+import json
+import os
+import statistics
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "rca"))
+import lib  # noqa: E402
+
+
+SUSTAIN = 3   # points in a row (15 s apart) that must stay above 3 times the baseline for an onset
+
+
+def when(s):
+    return dt.datetime.fromisoformat(str(s).replace("Z", "+00:00")).astimezone(dt.timezone.utc)
+
+
+def jsonl(path):
+    return [json.loads(l) for l in open(path) if l.strip()] if os.path.exists(path) else []
+
+
+def slow_services(export):
+    rows = lib.duckdb_json("SET TimeZone='UTC'; SELECT service, strftime(ts, '%%Y-%%m-%%dT%%H:%%M:%%SZ') AS ts, value FROM read_parquet('%s/metrics.parquet') "
+                           "WHERE metric='p95_ms' AND isfinite(value) ORDER BY service, ts" % export)
+    by, out = {}, {}
+    for r in rows:
+        by.setdefault(r["service"], []).append((when(r["ts"]), r["value"]))
+    for svc, pts in by.items():
+        if len(pts) < 6:
+            continue
+        base = statistics.median(v for _, v in pts[: len(pts) // 3])
+        # onset: the first point of SUSTAIN points in a row above 3 times the baseline. A single slow sample, such as the load's
+        # warm-up at the start of the window, is not an onset. The notebook (rca/queries.sql) uses the same rule.
+        i = next((i for i in range(len(pts) - SUSTAIN + 1) if all(v > 3 * base for _, v in pts[i:i + SUSTAIN])), None)
+        onset = pts[i][0] if i is not None else None
+        peak = max(v for _, v in pts[i:]) if i is not None else max(v for _, v in pts)
+        out[svc] = {"base": base, "peak": peak, "onset": onset, "slow": onset is not None and peak - base > 20}
+    return out, (min(p[0][0] for p in by.values()), max(p[-1][0] for p in by.values())) if by else (None, None)
+
+
+def candidates(export):
+    stats, (t0, t1) = slow_services(export)
+    topo = json.load(open(os.path.join(ROOT, "context", "topology.json"))) if os.path.exists(os.path.join(ROOT, "context", "topology.json")) else {"edges": []}
+    edges = [(e["from"], e["to"]) for e in topo["edges"]]
+    nodes = {n for e in edges for n in e}
+    changes, findings = jsonl(os.path.join(ROOT, "context", "changes.jsonl")), []
+    for p in glob.glob(os.path.join(ROOT, "runs", "findings", "*.json")):
+        findings.append(json.load(open(p)))
+    rows = []
+    for svc, s in stats.items():
+        if not s["slow"]:
+            continue
+        why, score = [], 0
+        lower = [b for a, b in edges if a == svc and stats.get(b, {}).get("slow") and stats[b]["onset"] <= s["onset"] + dt.timedelta(seconds=30)]
+        if lower:
+            why.append("waits on %s, which got slower no later than it did" % ", ".join(sorted(lower)))
+        elif svc in nodes:
+            score += 3; why.append("no service it calls got slower first")
+        else:
+            score += 1; why.append("not in the topology: nothing connects it to a caller or a callee")
+        hit = sorted(a for a, b in edges if b == svc and stats.get(a, {}).get("slow"))
+        score += min(2, len(hit))
+        if hit:
+            why.append("callers also slower: " + ", ".join(hit))
+        chg = [c for c in changes if c["service"] == svc and c["kind"] in ("deploy", "config") and dt.timedelta(0) <= s["onset"] - when(c["ts"]) <= dt.timedelta(minutes=30)]
+        change = None
+        if chg:
+            c = max(chg, key=lambda c: when(c["ts"]))
+            change = {"id": c["id"], "kind": c["kind"], "summary": c["summary"], "seconds_before_onset": int((s["onset"] - when(c["ts"])).total_seconds())}
+            score += 3 if c["kind"] == "deploy" else 1
+            why.append("%s recorded %d s before the onset" % (c["kind"], change["seconds_before_onset"]))
+        fnd = [f["id"] for f in findings if f.get("service") == svc and t0 <= when(f["ts"]) <= t1][:2]
+        score += len(fnd)
+        if s["peak"] >= 5 * s["base"]:
+            score += 1
+        rows.append({"service": svc, "base_ms": round(s["base"], 1), "peak_ms": round(s["peak"], 1), "ratio": round(s["peak"] / s["base"], 1),
+                     "onset_utc": s["onset"].strftime("%H:%M:%S"), "origin": not lower, "callers_slower": hit, "change": change, "findings": fnd,
+                     "score": score, "why": why})
+    rows.sort(key=lambda r: (-r["score"], -r["ratio"]))
+    return rows, len(stats), topo.get("generated_at")
+
+
+def main(args):
+    if args != ["candidates"]:
+        sys.exit("usage: rank candidates   (the export is data/exports/latest, or the folder in RCA_EXPORT)")
+    export, name = lib.export_dir()
+    if not os.path.exists(os.path.join(export, "metrics.parquet")):
+        sys.exit("rank: %s/metrics.parquet not found. Export a window first: make export-window MINUTES=8 NAME=bad-deploy LATENCY=1" % os.path.relpath(export, ROOT))
+    rows, n, topo_at = candidates(export)
+    path = lib.save("rank:" + name, {"kind": "record", "export": name, "topology_generated_at": topo_at, "services_with_latency": n,
+                                     "note": "a score says where to look first; it is not a verdict", "candidates": rows})
+    print("rank:%s   (%d services with latency, %d slower than 3 times their baseline, saved in %s)\n" % (name, n, len(rows), path))
+    if not rows:
+        print("no service passed 3 times its own baseline. Is the export long enough, and was there traffic? (make export-window ... LATENCY=1)")
+        return
+    print(lib.table([{"service": r["service"], "p95_ms": "%s -> %s" % (r["base_ms"], r["peak_ms"]), "ratio": r["ratio"], "onset_utc": r["onset_utc"],
+                      "origin": "yes" if r["origin"] else "no", "change_before_onset": ("%s, %d s before" % (r["change"]["kind"], r["change"]["seconds_before_onset"])) if r["change"] else "-",
+                      "score": r["score"]} for r in rows]))
+    print()
+    for r in rows:
+        print("%s: %s" % (r["service"], "; ".join(r["why"])))
+
+
+main(sys.argv[1:])

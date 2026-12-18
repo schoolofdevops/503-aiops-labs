@@ -1,0 +1,34 @@
+{
+  "checks": [
+    {
+      "id": "framework-soc2",
+      "describe": "the control map prints by SOC 2 criterion",
+      "run": "cd labs/aiops-lab && bin/control-map --framework soc2",
+      "assert": {
+        "matches": "CC6\\.1"
+      },
+      "weight": 1,
+      "hint": "Deep Dive: security/control-map.json frameworks field."
+    },
+    {
+      "id": "framework-eu",
+      "describe": "the control map prints by EU AI Act article",
+      "run": "cd labs/aiops-lab && bin/control-map --framework eu_ai_act",
+      "assert": {
+        "matches": "Art\\. 12"
+      },
+      "weight": 1,
+      "hint": "Deep Dive: security/control-map.json frameworks field."
+    },
+    {
+      "id": "framework-iso",
+      "describe": "the control map prints by ISO/IEC 42001 clause",
+      "run": "cd labs/aiops-lab && bin/control-map --framework iso42001",
+      "assert": {
+        "matches": "Clause 8"
+      },
+      "weight": 1,
+      "hint": "Deep Dive: security/control-map.json frameworks field."
+    }
+  ]
+}

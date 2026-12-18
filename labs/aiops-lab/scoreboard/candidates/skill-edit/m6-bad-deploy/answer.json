@@ -1,0 +1,143 @@
+{
+  "verdict": "answered",
+  "service": "product-catalog",
+  "value": 266.6,
+  "summary": "Users saw product-catalog p95 go from 61.5 ms to 16384 ms (a 266.6x rise) starting at 09:24:10, and frontend-proxy and checkout slowed with it. The likely cause is product-catalog release 1.31 (chg-20261218T092322Z-product-catalog, revision 14 to 15), recorded 48 s before the onset with nothing it calls slowing first; a rollback to the last good revision followed at 09:27:03. I did not check logs or traces, I did not confirm recovery after the rollback, and I did not explain why shipping slowed (32.3x at 09:24:55 with no recorded change).",
+  "root_cause": {
+    "service": "product-catalog",
+    "mechanism": "deploy",
+    "change_id": "chg-20261218T092322Z-product-catalog"
+  },
+  "claims": [
+    {
+      "text": "product-catalog has the highest ranker score (8): it slowed 266.6x, nothing it calls got slower first, and a deploy was recorded 48 s before the onset.",
+      "evidence_id": "rank:bad-deploy",
+      "quote": "deploy recorded 48 s before the onset"
+    },
+    {
+      "text": "The recorded change before the onset is the product-catalog release 1.31 deploy at 09:23:22, onset 09:24:10, last good revision 14.",
+      "evidence_id": "q:bad-deploy/change-before-onset",
+      "quote": "the release caused the slowdown"
+    },
+    {
+      "text": "The change ledger entry gives the deploy revisions: last good 14, new 15.",
+      "evidence_id": "chg-20261218T092322Z-product-catalog",
+      "quote": "\"last_good_revision\": \"14\""
+    },
+    {
+      "text": "product-catalog and frontend-proxy crossed the threshold at the same moment (09:24:10). Shipping followed at 09:24:55 and checkout at 09:25:10.",
+      "evidence_id": "q:bad-deploy/anomaly-timeline",
+      "quote": "product-catalog  61.2     16384.0  267.7  09:24:10"
+    },
+    {
+      "text": "Checkout scored 0 because it waits on product-catalog and shipping, which slowed first. That makes it a downstream symptom.",
+      "evidence_id": "rank:bad-deploy",
+      "quote": "checkout is only a symptom"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "rank:bad-deploy",
+      "kind": "query",
+      "query": "rank candidates",
+      "finding": "product-catalog score 8 (ratio 266.6, onset 09:24:10, deploy 48 s before); shipping 5; frontend-proxy 4; checkout 0 (downstream)."
+    },
+    {
+      "id": "q:bad-deploy/anomaly-timeline",
+      "kind": "query",
+      "query": "notebook run anomaly-timeline",
+      "finding": "Onsets: frontend-proxy and product-catalog 09:24:10, shipping 09:24:55, checkout 09:25:10."
+    },
+    {
+      "id": "q:bad-deploy/change-before-onset",
+      "kind": "query",
+      "query": "notebook run change-before-onset",
+      "finding": "One change before any onset: chg-20261218T092322Z-product-catalog deploy, 48 s before the product-catalog onset, last_good_revision 14."
+    },
+    {
+      "id": "chg-20261218T092322Z-product-catalog",
+      "kind": "record",
+      "query": "evidence open chg-20261218T092322Z-product-catalog",
+      "finding": "Deploy of release 1.31, revision 14 to 15, at 2026-12-18T09:23:22Z."
+    },
+    {
+      "id": "ctx-changes-product-catalog",
+      "kind": "record",
+      "query": "ctx changes 90 product-catalog",
+      "finding": "The deploy at 09:23:22 was followed by a rollback at 09:27:03 to the last good revision (15 to 16)."
+    },
+    {
+      "id": "ctx-topology-product-catalog",
+      "kind": "state",
+      "query": "ctx depends product-catalog; ctx calls product-catalog",
+      "finding": "Calls astronomy-db (29 req, 0 failed). Called by checkout (14) and frontend (14). The topology snapshot is 889 minutes old."
+    }
+  ],
+  "dependencies": [
+    {
+      "service": "astronomy-db",
+      "relation": "callee",
+      "requests": 29
+    },
+    {
+      "service": "checkout",
+      "relation": "caller",
+      "requests": 14
+    },
+    {
+      "service": "frontend",
+      "relation": "caller",
+      "requests": 14
+    }
+  ],
+  "owners": [
+    {
+      "service": "product-catalog",
+      "owner": "storefront-team",
+      "last_verified": "2026-10-29",
+      "stale": false,
+      "note": "active owner, source: quarterly ownership review, 50 days old, tier-1"
+    }
+  ],
+  "recent_changes": [
+    {
+      "service": "product-catalog",
+      "at": "2026-12-18T09:23:22Z",
+      "kind": "deploy",
+      "summary": "release 1.31 with the inventory sync job, revision 14 -> 15",
+      "last_good_revision": "14"
+    },
+    {
+      "service": "product-catalog",
+      "at": "2026-12-18T09:27:03Z",
+      "kind": "rollback",
+      "summary": "back to the last good revision, rolled back from 15, new revision 16"
+    }
+  ],
+  "similar_incidents": [
+    {
+      "id": "pm-2026-07-15-product-catalog-db",
+      "applies": false,
+      "reason": "Same service, but the cause was a scale-out with errors 'pq: sorry, too many clients already'. Here the change is a deploy and only latency was seen, with no DB-connection error text."
+    },
+    {
+      "id": "pm-2026-02-03-currency-release",
+      "applies": false,
+      "reason": "The signals look alike (a deploy 'in the ledger 40 seconds before the rise', then callers slowing), but it was a different service (currency) and code, so that cause cannot exist here."
+    }
+  ],
+  "handover": "storefront-team (product-catalog owner) should confirm that latency recovered after the 09:27:03 rollback and review release 1.31's inventory sync job. Shipping's 32x slowdown, which had no recorded change, needs its own check of shipping traces and logs.",
+  "schema": "answer/v1",
+  "run": {
+    "id": "constructed-skill-edit",
+    "mode": "constructed",
+    "agent": "claude"
+  },
+  "tokens": {
+    "input": 214192,
+    "output": 4306
+  },
+  "cost_usd": 0.2563,
+  "duration_s": 46,
+  "turns": 22
+}

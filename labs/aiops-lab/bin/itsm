@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# bin/itsm: the thin HTTP client for the ITSM stub (module 9). The agent runs: incident create|list|show|note|close, attach, change create|list|show|run, problem create|list.
+# People only: change approve|reject, cmdb seed|reconcile|apply. The token, the allowed endpoints, retries and redaction live in itsm/client.py.
+exec python3 "$(dirname "$0")/../itsm/client.py" "$@"

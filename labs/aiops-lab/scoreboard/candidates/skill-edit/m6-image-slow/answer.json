@@ -1,0 +1,113 @@
+{
+  "verdict": "answered",
+  "summary": "Users saw requests through frontend-proxy slow from a p95 of about 386 ms to 7987 ms (20.7 times the baseline), with the onset at 09:33:33 UTC. frontend-proxy is where the slowdown starts, because nothing it calls got slower first. No recorded change, no error text and no past incident that applies gives a mechanism, so I cannot name a root cause. I did not check logs, traces or the image-provider path inside frontend-proxy.",
+  "service": "frontend-proxy",
+  "value": 20.7,
+  "evidence": [
+    {
+      "id": "rank:image-slow",
+      "kind": "query",
+      "query": "rank candidates",
+      "finding": "Only frontend-proxy is over 3 times its baseline: ratio 20.5, onset 09:33:33, origin yes, score 4. Nothing it calls got slower first."
+    },
+    {
+      "id": "q:image-slow/anomaly-timeline",
+      "kind": "query",
+      "query": "notebook run anomaly-timeline",
+      "finding": "frontend-proxy base_ms 386.3, peak_ms 7987.2, ratio 20.7, onset_utc 09:33:33. It is the only service that slowed."
+    },
+    {
+      "id": "q:image-slow/change-before-onset",
+      "kind": "query",
+      "query": "notebook run change-before-onset",
+      "finding": "(no rows): the ledger has no recorded change to a slowed service in the 30 minutes before its onset."
+    },
+    {
+      "id": "ctx-changes-frontend-proxy",
+      "kind": "record",
+      "query": "ctx changes 90 frontend-proxy",
+      "finding": "count 0: no recorded changes to frontend-proxy in the last 90 minutes."
+    },
+    {
+      "id": "ctx-depends-frontend-proxy",
+      "kind": "state",
+      "query": "ctx depends frontend-proxy",
+      "finding": "frontend-proxy calls frontend (28 requests, 0 failed). The topology is 897 minutes old."
+    },
+    {
+      "id": "pm-2025-11-20-image-cdn",
+      "kind": "record",
+      "query": "postmortems show pm-2025-11-20-image-cdn",
+      "finding": "A similar symptom (images took 8 s), but the cause was a third-party CDN that is no longer in the path. It does not apply."
+    }
+  ],
+  "claims": [
+    {
+      "text": "frontend-proxy p95 rose about 20 times above its baseline, with the onset at 09:33:33 UTC.",
+      "evidence_id": "q:image-slow/anomaly-timeline",
+      "quote": "frontend-proxy  386.3    7987.2   20.7   09:33:33"
+    },
+    {
+      "text": "frontend-proxy is the origin candidate: nothing it calls got slower first.",
+      "evidence_id": "rank:image-slow",
+      "quote": "no service it calls got slower first"
+    },
+    {
+      "text": "The ledger has no recorded change to a slowed service before the onset, so there is no change to use as a mechanism.",
+      "evidence_id": "q:image-slow/change-before-onset",
+      "quote": "a change was recorded before the onset"
+    },
+    {
+      "text": "The past image slowdown came from a third-party CDN that is no longer in the path, so it cannot be the mechanism here.",
+      "evidence_id": "pm-2025-11-20-image-cdn",
+      "quote": "the same image provider failed before"
+    }
+  ],
+  "dependencies": [
+    {
+      "service": "frontend",
+      "relation": "callee",
+      "requests": 28
+    },
+    {
+      "service": "user",
+      "relation": "caller",
+      "requests": 28
+    }
+  ],
+  "owners": [
+    {
+      "service": "frontend-proxy",
+      "owner": "platform-team",
+      "last_verified": "2026-11-02",
+      "stale": false,
+      "note": "Active owner, from the quarterly ownership review, 46 days old."
+    }
+  ],
+  "recent_changes": [],
+  "similar_incidents": [
+    {
+      "id": "pm-2025-11-20-image-cdn",
+      "applies": false,
+      "reason": "The symptom matches ('images loaded, slowly'), but the cause was a third-party CDN, and 'no CDN is in the path today'. Its service was frontend, not frontend-proxy."
+    }
+  ],
+  "handover": "none",
+  "schema": "answer/v1",
+  "run": {
+    "id": "constructed-skill-edit",
+    "mode": "constructed",
+    "agent": "claude"
+  },
+  "tokens": {
+    "input": 231412,
+    "output": 3477
+  },
+  "cost_usd": 0.2123,
+  "duration_s": 49,
+  "turns": 23,
+  "root_cause": {
+    "service": "frontend-proxy",
+    "mechanism": "config"
+  }
+}

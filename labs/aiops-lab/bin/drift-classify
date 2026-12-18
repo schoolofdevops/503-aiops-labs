@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# bin/drift-classify security/drift/baseline.json security/drift/run-a.json ...   name the type of a change: input shift, detector regression or agent regression (module 11).
+exec python3 "$(dirname "$0")/../security/drift.py" "$@"

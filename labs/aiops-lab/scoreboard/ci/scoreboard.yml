@@ -1,0 +1,13 @@
+name: scoreboard
+on:
+  pull_request:
+    paths: ["labs/aiops-lab/operator/**", "labs/aiops-lab/scoreboard/**"]
+jobs:
+  regression-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get install -y jq || true
+      - run: make -C labs/aiops-lab test-m12
+      - run: make -C labs/aiops-lab scoreboard
+      - run: make -C labs/aiops-lab regression-check CANDIDATE=runs/recorded

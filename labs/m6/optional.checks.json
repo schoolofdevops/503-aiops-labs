@@ -1,0 +1,59 @@
+{
+  "checks": [
+    {
+      "id": "history-off-run",
+      "describe": "the run with no access to past incidents is recorded and valid",
+      "run": "cd labs/aiops-lab && d=$(ls -dt runs/m6h-[0-9]*/ | head -1) && python3 operator/validate_answer.py ${d}answer.json && jq -r '\"verdict: \\(.verdict)\"' ${d}answer.json",
+      "assert": {
+        "matches": "verdict: (answered|not_enough_evidence)"
+      },
+      "weight": 1,
+      "hint": "make investigate-nohistory INCIDENT=inc-1. The folder is runs/m6h-<time>/. Its report should have an empty similar_incidents list.",
+      "needs": "live"
+    },
+    {
+      "id": "history-off-no-pm",
+      "describe": "the run without history cites no postmortem",
+      "run": "cd labs/aiops-lab && d=$(ls -dt runs/m6h-[0-9]*/ | head -1) && jq '[.claims[]? | select(.evidence_id | startswith(\"pm-\"))] | length' ${d}answer.json",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 1,
+      "hint": "With NO_HISTORY=1 the notebook's history table is empty and postmortems is not on the allowlist. A pm- reference means the hook or the surface was changed.",
+      "needs": "live"
+    },
+    {
+      "id": "dowhy-model",
+      "describe": "the causal model attributes the paymentSlowdown mostly to checkout itself",
+      "run": "cd labs/aiops-lab && uv run --python 3.13 --no-project --with dowhy==0.14 --with 'pandas<3' --with pyarrow python -W ignore rca/causal.py 2>&1 | tail -4",
+      "assert": {
+        "matches": "checkout_p95_ms\\s+[1-9]"
+      },
+      "weight": 1,
+      "hint": "The first run installs DoWhy 0.14 and needs Python 3.13 or older (DoWhy 0.14 does not support 3.14). The scores vary a little; checkout_p95_ms should be the largest.",
+      "needs": "live"
+    },
+    {
+      "id": "rcaeval-cases",
+      "describe": "the two RCAEval cases ran and the summary line printed",
+      "run": "cd labs/aiops-lab && uv run --no-project --with huggingface_hub --with 'pandas<3' --with pyarrow python rca/rcaeval_cases.py 2>&1 | tail -2",
+      "assert": {
+        "matches": "\\d of 2 labelled services found in the top five"
+      },
+      "weight": 1,
+      "hint": "Needs a network connection and huggingface_hub. If it prints 'expected metrics.parquet and inject_time.txt', the layout of the dataset changed: read the folder it names.",
+      "needs": "live"
+    },
+    {
+      "id": "postmortem-draft",
+      "describe": "the postmortem draft has the six headings and cites a reference",
+      "run": "cd labs/aiops-lab && jq -r '.postmortem' $(ls -dt runs/m6pm-[0-9]*/ | head -1)answer.json",
+      "assert": {
+        "matches": "Cause[\\s\\S]*\\[(q:|chg-|pm-|rank:)"
+      },
+      "weight": 1,
+      "hint": "make postmortem. The draft is in the postmortem field of runs/m6pm-<time>/answer.json; the skill asks for a bracketed reference under Cause.",
+      "needs": "live"
+    }
+  ]
+}

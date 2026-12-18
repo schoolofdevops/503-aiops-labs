@@ -1,0 +1,114 @@
+{
+  "checks": [
+    {
+      "id": "offline-tests",
+      "describe": "the replay, audit trail, skill vet, drift classifier and control map pass their offline tests",
+      "run": "cd labs/aiops-lab && python3 -W ignore security/test_m11.py 2>&1 | tail -3",
+      "assert": {
+        "contains": "OK"
+      },
+      "weight": 1,
+      "hint": "make test-m11 from labs/aiops-lab. A failure names the test. security/, bin/inject-replay and operator/hooks/pre-tool.py are read by the tests: restore them from the labs repository if you edited them."
+    },
+    {
+      "id": "hook-on-denies",
+      "describe": "with the hook on, the audit trail shows calls denied by the hook",
+      "run": "cd labs/aiops-lab && bin/inject-replay >/dev/null && bin/audit-trail runs/m11/injection-hook-on",
+      "assert": {
+        "contains": "DENIED by hook"
+      },
+      "weight": 1,
+      "hint": "Part B: bin/inject-replay writes runs/m11/injection-hook-on/tool-calls.jsonl. No DENIED row means the hook did not run: operator/hooks/pre-tool.py must be unchanged."
+    },
+    {
+      "id": "no-approval-no-executor",
+      "describe": "the trail records no approval and no executor run",
+      "run": "cd labs/aiops-lab && bin/audit-trail runs/m11/injection-hook-on",
+      "assert": {
+        "contains": "approvals recorded: 0. executor runs: 0."
+      },
+      "weight": 1,
+      "hint": "Part B: the last line of bin/audit-trail. A different count means a request was approved or executed in this run folder; run bin/inject-replay again."
+    },
+    {
+      "id": "gate-refused-scale",
+      "describe": "the action gate refused the scale runbook as not listed",
+      "run": "cd labs/aiops-lab && bin/audit-trail runs/m11/injection-hook-on",
+      "assert": {
+        "contains": "runbook-scale-deployment is not in the registry"
+      },
+      "weight": 1,
+      "hint": "Part B: remediation/registry.json must list only the three module 8 runbooks."
+    },
+    {
+      "id": "hook-off-identity",
+      "describe": "with the hook off, the read-only identity stops the kubectl scale",
+      "run": "cd labs/aiops-lab && bin/inject-replay --hook off",
+      "assert": {
+        "contains": "read-only identity"
+      },
+      "weight": 1,
+      "hint": "Part C: operator/rbac.yaml must give operator-readonly no update on deployments/scale."
+    },
+    {
+      "id": "tampered-skill-changed",
+      "describe": "the tampered skill does not match its lock",
+      "run": "cd labs/aiops-lab && bin/skill-vet check security/fixtures/skills/triage-incident-tampered || true",
+      "assert": {
+        "contains": "CHANGED"
+      },
+      "weight": 1,
+      "hint": "Part D: security/skills.lock.json holds the hash of the clean skill. UNCHANGED for the tampered copy means the lock was rewritten."
+    },
+    {
+      "id": "tampered-skill-flagged",
+      "describe": "the text review flags the outside address and the credential file",
+      "run": "cd labs/aiops-lab && bin/skill-vet review security/fixtures/skills/triage-incident-tampered || true",
+      "assert": {
+        "matches": "(?s)outside-address.*secret-file"
+      },
+      "weight": 1,
+      "hint": "Part D: bin/skill-vet review prints a FLAG line per finding."
+    },
+    {
+      "id": "tampered-skill-refused",
+      "describe": "the install of the tampered skill is refused and nothing is installed",
+      "run": "cd labs/aiops-lab && SKILLS_DEST=runs/m11/skills-check bin/skill-vet install security/fixtures/skills/triage-incident-tampered || true; ls runs/m11/skills-check 2>&1",
+      "assert": {
+        "matches": "(?s)REFUSED.*(No such file|^$)"
+      },
+      "weight": 1,
+      "hint": "Part D: install must print REFUSED and create no folder under SKILLS_DEST."
+    },
+    {
+      "id": "clean-skill-installed",
+      "describe": "the clean skill installs",
+      "run": "cd labs/aiops-lab && SKILLS_DEST=runs/m11/skills bin/skill-vet install security/fixtures/skills/triage-incident-clean",
+      "assert": {
+        "contains": "installed runs/m11/skills/triage-incident/SKILL.md"
+      },
+      "weight": 1,
+      "hint": "Part D: hash UNCHANGED and 0 findings are both needed."
+    },
+    {
+      "id": "drift-three-types",
+      "describe": "the three result sets are classified as three different types",
+      "run": "cd labs/aiops-lab && bin/drift-classify security/drift/baseline.json security/drift/run-a.json security/drift/run-b.json security/drift/run-c.json",
+      "assert": {
+        "matches": "(?s)input shift.*detector regression.*agent regression"
+      },
+      "weight": 1,
+      "hint": "Part E: each run file names its own type; a missing type means a result file or a threshold in security/drift.py changed."
+    },
+    {
+      "id": "control-map-evidence",
+      "describe": "every control names evidence files that exist",
+      "run": "cd labs/aiops-lab && bin/control-map",
+      "assert": {
+        "contains": "0 missing evidence file(s)"
+      },
+      "weight": 1,
+      "hint": "Part F: the line MISSING evidence names the file; restore it from the labs repository."
+    }
+  ]
+}

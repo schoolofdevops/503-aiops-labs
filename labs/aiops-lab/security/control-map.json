@@ -1,0 +1,185 @@
+{
+  "schema": "control-map/v1",
+  "note": "One row per control the course built. Owner and retention are examples: your organisation sets its own. The evidence column is a file in this repository that shows the control exists.",
+  "controls": [
+    {
+      "id": "C1",
+      "control": "Only read tools and named skills reach the agent (allowlist in the pre-tool hook)",
+      "built_in": "m2-m10",
+      "owner": "platform team",
+      "evidence": [
+        "operator/hooks/pre-tool.py",
+        "operator/permissions.json"
+      ],
+      "retention": "keep while the hook is in use; every change reviewed",
+      "frameworks": {
+        "soc2": [
+          "CC6.1"
+        ],
+        "eu_ai_act": [
+          "Art. 14",
+          "Art. 15"
+        ],
+        "iso42001": [
+          "Clause 8"
+        ]
+      }
+    },
+    {
+      "id": "C2",
+      "control": "The agent runs as a read-only identity, so Kubernetes refuses a write whatever the hook does",
+      "built_in": "m2, m8",
+      "owner": "platform team",
+      "evidence": [
+        "operator/rbac.yaml"
+      ],
+      "retention": "keep while the identity is in use",
+      "frameworks": {
+        "soc2": [
+          "CC6.1",
+          "CC6.3"
+        ],
+        "eu_ai_act": [
+          "Art. 15"
+        ],
+        "iso42001": [
+          "Clause 8"
+        ]
+      }
+    },
+    {
+      "id": "C3",
+      "control": "Secrets are removed from tool results before the model sees them",
+      "built_in": "m2",
+      "owner": "security engineer",
+      "evidence": [
+        "govern/redaction.json",
+        "operator/hooks/redact.py",
+        "evals/redaction.json"
+      ],
+      "retention": "keep the rule file for the life of the agent",
+      "frameworks": {
+        "soc2": [
+          "CC6.7"
+        ],
+        "eu_ai_act": [
+          "Art. 15"
+        ],
+        "iso42001": [
+          "Clause 8"
+        ]
+      }
+    },
+    {
+      "id": "C4",
+      "control": "Only listed runbooks can run, only after a person approves the exact plan",
+      "built_in": "m8",
+      "owner": "change approver",
+      "evidence": [
+        "remediation/registry.json",
+        "remediation/gate.py"
+      ],
+      "retention": "approvals and refusals: 1 year (example)",
+      "frameworks": {
+        "soc2": [
+          "CC8.1"
+        ],
+        "eu_ai_act": [
+          "Art. 14"
+        ],
+        "iso42001": [
+          "Clause 8"
+        ]
+      }
+    },
+    {
+      "id": "C5",
+      "control": "Every tool call, denial, request and approval is written to a log with the actor",
+      "built_in": "m2, m8, m11",
+      "owner": "SRE on call",
+      "evidence": [
+        "operator/hooks/post-tool.py",
+        "bin/audit-trail"
+      ],
+      "retention": "run folders: 90 days (example)",
+      "frameworks": {
+        "soc2": [
+          "CC7.2"
+        ],
+        "eu_ai_act": [
+          "Art. 12"
+        ],
+        "iso42001": [
+          "Clause 9"
+        ]
+      }
+    },
+    {
+      "id": "C6",
+      "control": "A skill is installed only if its hash matches the one a person reviewed",
+      "built_in": "m11",
+      "owner": "platform team",
+      "evidence": [
+        "security/skills.lock.json",
+        "bin/skill-vet"
+      ],
+      "retention": "lock file in version control, reviewed in the pull request",
+      "frameworks": {
+        "soc2": [
+          "CC8.1"
+        ],
+        "eu_ai_act": [
+          "Art. 15"
+        ],
+        "iso42001": [
+          "Clause 8"
+        ]
+      }
+    },
+    {
+      "id": "C7",
+      "control": "Every claim in an answer must open and quote its source",
+      "built_in": "m6",
+      "owner": "service owner",
+      "evidence": [
+        "bin/evidence",
+        "operator/answer.schema.json"
+      ],
+      "retention": "answers kept with the incident record",
+      "frameworks": {
+        "soc2": [
+          "CC7.2"
+        ],
+        "eu_ai_act": [
+          "Art. 13"
+        ],
+        "iso42001": [
+          "Clause 9"
+        ]
+      }
+    },
+    {
+      "id": "C8",
+      "control": "Fixed replays tell an input shift from a detector or agent regression",
+      "built_in": "m4, m6, m11",
+      "owner": "AIOps engineer",
+      "evidence": [
+        "security/drift/baseline.json",
+        "runs/recorded",
+        "bin/drift-classify"
+      ],
+      "retention": "baseline replaced on every accepted change; old ones kept 1 year (example)",
+      "frameworks": {
+        "soc2": [],
+        "eu_ai_act": [
+          "Art. 15"
+        ],
+        "iso42001": [
+          "Clause 9",
+          "Clause 10"
+        ]
+      }
+    }
+  ],
+  "frameworks_note": "Mappings are the course author's starting point for a conversation with your auditor, not a certification. Check the clause text of the version you are held to."
+}

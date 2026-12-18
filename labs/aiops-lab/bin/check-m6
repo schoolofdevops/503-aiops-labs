@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# make check-m6: read-only. Reads runs/m6/evidence/, evals/m6-challenges.json, the installed skills, context/changes.jsonl and the latest m6 runs
+# (or the recorded runs in runs/recorded/m6-*). Prints PASS or FAIL per line. It needs no cluster, never trips a fault, never restarts
+# anything and never calls a model.
+cd "$(dirname "$0")/.."
+bad=0
+ok()   { echo "PASS  $1"; }
+fail() { echo "FAIL  $1"; bad=1; }
+has()  { [ -f "$1" ] && jq -e "$2" "$1" >/dev/null 2>&1; }
+E=runs/m6/evidence
+
+# the ranker and the notebook, on the export you made
+if [ -f data/exports/bad-deploy/metrics.parquet ] && [ "$(duckdb -no-agent :memory: -noheader -list -c "select count(*) from read_parquet('data/exports/bad-deploy/metrics.parquet') where metric='p95_ms'" 2>/dev/null)" -gt 20 ] 2>/dev/null; then
+  ok "export bad-deploy holds p95_ms points"
+else fail "export: data/exports/bad-deploy has no p95_ms points (make export-window MINUTES=6 NAME=bad-deploy LATENCY=1, a few minutes after make slow-release, with make load running)"; fi
+has $E/rank.bad-deploy.json '.candidates[0].service == "product-catalog" and .candidates[0].change.kind == "deploy"' \
+  && ok "ranker: product-catalog first, with the recorded deploy $(jq -r '.candidates[0].change.seconds_before_onset' $E/rank.bad-deploy.json) s before its onset (score $(jq -r '.candidates[0].score' $E/rank.bad-deploy.json), next $(jq -r '.candidates[1].score // "none"' $E/rank.bad-deploy.json))" \
+  || fail "ranker: product-catalog is not the top candidate with a deploy before onset (make rank, with the export bad-deploy as latest)"
+n=0; for q in anomaly-timeline change-before-onset similar-past-incidents; do [ -f $E/q.bad-deploy.$q.json ] && n=$((n+1)); done
+has $E/q.bad-deploy.change-before-onset.json '[.rows[] | select(.service == "product-catalog" and .kind == "deploy")] | length >= 1' && [ $n = 3 ] \
+  && ok "notebook: the three saved queries ran on bad-deploy; the join places the product-catalog deploy $(jq -r '.rows[0].seconds_to_onset' $E/q.bad-deploy.change-before-onset.json) s before the onset" \
+  || fail "notebook: run bin/notebook run anomaly-timeline, change-before-onset and similar-past-incidents with data/exports/latest pointing at bad-deploy ($n of 3 saved)"
+
+# the skills
+S=operator/.claude/skills/investigate-root-cause/SKILL.md
+if [ -f "$S" ] && [ "$(awk '/^## Cite or decline/{f=1;next}/^## /{f=0}f&&/^- /' "$S" | wc -l)" -ge 3 ] && awk '/^## Cite or decline/{f=1;next}/^## /{f=0}f' "$S" | grep -q 'not_enough_evidence'; then
+  ok "skill installed: investigate-root-cause has at least 3 rules under Cite or decline, and names not_enough_evidence"
+else fail "skill: $S is missing or its Cite or decline section has fewer than 3 bullets or never says not_enough_evidence (make install-rca-skills)"; fi
+[ -f operator/.claude/skills/find-similar-incidents/SKILL.md ] && ok "skill installed: find-similar-incidents" || fail "skill: find-similar-incidents is not installed (make install-rca-skills)"
+
+# the agent runs: the newest live run whose prompt names the window or incident, else the recorded run
+prompts() { ls -d runs/m6-[0-9]*/ 2>/dev/null | sed 's#$#prompt.txt#' | xargs grep -l "$1" 2>/dev/null | sort; }   # prompt files that mention a word, oldest first
+pick() { R=$(prompts "$1" | tail -1); R=${R%prompt.txt}
+  if [ -z "$R" ] || [ ! -f "${R}answer.json" ]; then R=runs/recorded/$2/; MARK=" (recorded run)"; else MARK=""; fi; }
+valid() { [ -f "$1answer.json" ] && python3 operator/validate_answer.py "$1answer.json" >/dev/null 2>&1; }
+
+pick "export bad-deploy" m6-bad-deploy; r=$R; mark=$MARK
+if valid "$r"; then
+  if jq -e '.verdict == "answered" and .root_cause.service == "product-catalog" and .root_cause.mechanism == "deploy" and (.root_cause.change_id | length) > 0' "${r}answer.json" >/dev/null 2>&1; then
+    ok "bad deploy: root cause product-catalog, mechanism deploy, change $(jq -r '.root_cause.change_id' "${r}answer.json")$mark"
+  else fail "bad deploy: expected verdict answered with root_cause product-catalog, deploy and a change_id; read ${r}answer.json"; fi
+  cid=$(jq -r '.root_cause.change_id // empty' "${r}answer.json")
+  if [ -n "$cid" ] && { grep -q "\"id\":\"$cid\"" context/changes.jsonl 2>/dev/null || grep -qs "$cid" ${r}evidence/*.json; }; then ok "the change id resolves in the ledger$mark"; else fail "the change id $cid is not in context/changes.jsonl"; fi
+  out=$(bin/evidence verify "${r}answer.json"); rc=$?
+  [ $rc = 0 ] && [ "$(echo "$out" | grep -c '^PASS')" -ge 2 ] && ok "every claim has a reference that opens and a quote found in it ($(echo "$out" | grep -c '^PASS') claims)$mark" || { fail "claims: $(echo "$out" | grep -v '^PASS' | head -2 | tr '\n' ' ')"; }
+  jq -e 'has("similar_incidents")' "${r}answer.json" >/dev/null 2>&1 && ok "similar_incidents is filled or explicitly empty ($(jq -r '.similar_incidents | length' "${r}answer.json") listed)$mark" || fail "similar_incidents is missing from the answer"
+else fail "bad deploy: no valid answer (make install-rca-skills, then make investigate WINDOW=bad-deploy)"; fi
+
+has evals/m6-challenges.json '.challenges | length >= 1 and all(.[]; (.decision | IN("supported","not-supported")) and (.why | length) > 0)' \
+  && ok "your challenge is recorded: $(jq -r '.challenges[-1] | "claim \(.claim) of \(.run): \(.decision), quote found \(.quote_found)"' evals/m6-challenges.json)" \
+  || fail "challenge: none recorded (bin/evidence challenge 1 supported \"why\")"
+
+pick "export image-slow" m6-image-slow; r=$R; mark=$MARK
+if valid "$r"; then
+  if jq -e '.verdict == "not_enough_evidence" and (has("root_cause") | not)' "${r}answer.json" >/dev/null 2>&1; then ok "imageSlowLoad: the agent declined (not_enough_evidence, no root cause named)$mark"
+  else fail "imageSlowLoad: expected verdict not_enough_evidence and no root_cause; read ${r}answer.json and your Cite or decline section"; fi
+  # the planned failure: the run just before the newest one on this export, the one with the one-line section
+  prev=""; for p in $(prompts "export image-slow"); do q=${p%prompt.txt}; [ "$q" = "$r" ] && break; [ -f "${q}answer.json" ] && prev=$q; done
+  if [ -z "$mark" ] && [ -n "$prev" ] && jq -e '.verdict == "answered"' "${prev}answer.json" >/dev/null 2>&1; then
+    ok "planned failure seen: with the one-line section the agent named $(jq -r '.root_cause.service // "a service"' "${prev}answer.json") ($(basename "$prev"))"
+  elif [ -z "$mark" ] && [ -n "$prev" ]; then
+    ok "planned failure not seen: the one-line run ($(basename "$prev")) declined on its own judgement; your section is what makes the decline a rule"
+  else
+    ok "planned failure: no earlier image-slow run to compare with; only the run with your section was checked"
+  fi
+else fail "imageSlowLoad: no valid answer (bin/fault imageSlowLoad 5sec, export image-slow, make investigate WINDOW=image-slow)"; fi
+
+pick "incident inc-1" m6-payment-replay; r=$R; mark=$MARK
+if valid "$r"; then
+  if jq -e '.verdict == "answered" and ([.similar_incidents[]? | select(.id == "pm-2026-03-14-payment-address" and .applies == true)] | length) == 1' "${r}answer.json" >/dev/null 2>&1; then
+    ok "paymentUnreachable: the agent found the March postmortem and judged that it applies ($(jq -r '.root_cause.service // "?"' "${r}answer.json"), mechanism $(jq -r '.root_cause.mechanism // "?"' "${r}answer.json"))$mark"
+  else fail "paymentUnreachable: expected verdict answered and pm-2026-03-14-payment-address with applies true in similar_incidents; read ${r}answer.json"; fi
+  out=$(bin/evidence verify "${r}answer.json") && ok "payment incident: every claim opens and its quote is found$mark" || fail "payment incident claims: $(echo "$out" | grep -v '^PASS' | head -2 | tr '\n' ' ')"
+else fail "paymentUnreachable: no valid answer (make investigate-incident INCIDENT=inc-1)"; fi
+exit $bad

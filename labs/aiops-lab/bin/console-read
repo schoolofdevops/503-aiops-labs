@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# bin/console-read: the read-only browser session of module 9 (headless Chromium through Playwright, run by uv).
+#   bin/console-read --setup            install Playwright and its headless Chromium once (a download; see the lab for its size)
+#   bin/console-read --outline          print the structure of the console page after its script has run (the agent may run this)
+#   bin/console-read <script.py>        lint the reader script (itsm/lint_reader.py), then run it. A script that fails the lint is not run.
+# The script imports itsm/readonly_browser.py, which allows GET to one origin only and stops on a login prompt or a changed layout.
+# CONSOLE_URL names the console (default http://127.0.0.1:8092/). PLAYWRIGHT_VERSION pins the package.
+set -uo pipefail
+cd "$(dirname "$0")/.."
+PW=${PLAYWRIGHT_VERSION:-1.55.0}
+RUN=(uv run --no-project --with "playwright==$PW")
+case "${1:-}" in
+  --setup)   "${RUN[@]}" python -m playwright install chromium-headless-shell; exit $? ;;
+  --outline) PYTHONPATH=itsm "${RUN[@]}" python -c 'import readonly_browser as r
+with r.open_console() as p:
+    print(r.outline(p))'; exit $? ;;
+  ""|--*)    sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+esac
+script=$1
+[ -f "$script" ] || { echo "FAIL  no script at $script" >&2; exit 2; }
+python3 itsm/lint_reader.py "$script" || { echo "NOT RUN: the script does more than read. Fix the lines above." >&2; exit 1; }
+PYTHONPATH=itsm "${RUN[@]}" python "$script"
+rc=$?
+[ $rc -eq 3 ] && echo "STOPPED: the reader found a login prompt or a changed layout and read nothing. A person looks at the console."
+exit $rc

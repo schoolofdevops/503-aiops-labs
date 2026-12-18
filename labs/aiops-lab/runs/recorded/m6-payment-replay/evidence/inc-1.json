@@ -1,0 +1,55 @@
+{
+  "id": "inc-1",
+  "started_s": 5,
+  "alerts": [
+    "858ad4c33036d76b",
+    "58d2cd49d52d866a",
+    "add38e4d900896f8",
+    "cfaff93e5e7fc0a5",
+    "8cea3b2ebedefec7",
+    "d62f13ddfaa7892d",
+    "f30f6775261427b9",
+    "df063fab4254d4f5",
+    "c3bc62e5b952e7d2",
+    "ec41062865fc8c06",
+    "dccce2bd66e72241",
+    "d4bb42f394776f1d",
+    "3edcd59f0e26c092",
+    "b0f70b3d3e1bae92",
+    "2efc5ff109bc2c55",
+    "805a089d4f6fd6c6",
+    "abd350168334a935"
+  ],
+  "services": [
+    "checkout",
+    "frontend",
+    "frontend-proxy",
+    "payment"
+  ],
+  "edges": [
+    {
+      "from": "checkout",
+      "to": "payment",
+      "requests": 14
+    },
+    {
+      "from": "frontend",
+      "to": "checkout",
+      "requests": 14
+    },
+    {
+      "from": "frontend-proxy",
+      "to": "frontend",
+      "requests": 28
+    }
+  ],
+  "errors": [
+    "13 INTERNAL: failed to charge card: could not charge the card: rpc error: code = Unavailable desc = name resolver error: produced zero addresses",
+    "failed to charge card: could not charge the card: rpc error: code = Unavailable desc = name resolver error: produced zero addresses",
+    "requests to Charge dropped to zero, no errors recorded",
+    "upstream returned 500: failed to charge card: could not charge the card: rpc error: code = Unavailable desc = name resolver error: produced zero addresses"
+  ],
+  "details": [
+    "the checkout error budget burns 22.4 times too fast over 1 hour and 213.8 times over 5 minutes"
+  ]
+}

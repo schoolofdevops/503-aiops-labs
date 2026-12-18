@@ -1,0 +1,52 @@
+#!/usr/bin/env python3
+"""bin/postmortems: the read helper for past incidents (module 6). It only reads context/history/. Standard library only.
+
+  postmortems search <words...>   rank the past incidents by how many of the words they contain (title and error text count double)
+  postmortems show <id>           one whole postmortem
+
+Plain keyword search is the point: a past incident is found by the words people used, so the answer shows which words matched
+and the person (or the agent) judges whether the old cause applies. Every command prints one small JSON document.
+Exit codes: 0 ok, 1 unknown incident, 2 wrong usage."""
+import json
+import os
+import re
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+H = os.path.join(ROOT, "context", "history")
+
+
+def out(obj, code=0):
+    print(json.dumps(obj, indent=2))
+    sys.exit(code)
+
+
+def words(text):
+    return {w for w in re.findall(r"[a-z0-9]+", text.lower()) if len(w) >= 3}
+
+
+def main(args):
+    index = [json.loads(l) for l in open(os.path.join(H, "incidents.jsonl")) if l.strip()]
+    if len(args) >= 2 and args[0] == "search":
+        query = words(" ".join(args[1:]))
+        rows = []
+        for inc in index:
+            body = open(os.path.join(H, inc["id"] + ".md")).read()
+            head = words(inc["title"] + " " + inc["error"])
+            rest = words(body)
+            hit = {w: (2 if w in head else 1) for w in query if w in head or w in rest}
+            if hit:
+                rows.append({"id": inc["id"], "date": inc["date"], "service": inc["service"], "mechanism": inc["mechanism"],
+                             "title": inc["title"], "error": inc["error"], "score": sum(hit.values()), "matched": sorted(hit)})
+        rows.sort(key=lambda r: (-r["score"], r["date"]))
+        out({"query": sorted(query), "matches": rows[:5], "searched": len(index)})
+    if len(args) == 2 and args[0] == "show":
+        if not re.fullmatch(r"[A-Za-z0-9_.-]+", args[1]) or not os.path.exists(os.path.join(H, args[1] + ".md")):
+            out({"error": "unknown incident: %s" % args[1]}, 1)
+        inc = next(i for i in index if i["id"] == args[1])
+        out({"id": inc["id"], "date": inc["date"], "service": inc["service"], "mechanism": inc["mechanism"],
+             "text": open(os.path.join(H, args[1] + ".md")).read()})
+    out({"error": "usage: postmortems search <words...> | postmortems show <id>"}, 2)
+
+
+main(sys.argv[1:])

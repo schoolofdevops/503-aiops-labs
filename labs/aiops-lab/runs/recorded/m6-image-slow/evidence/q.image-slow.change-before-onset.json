@@ -1,0 +1,9 @@
+{
+ "kind": "query",
+ "export": "image-slow",
+ "query": "-- Join: for every service that got slower, the recorded changes to that service in the 30 minutes before its onset.\nWITH p AS (\n  SELECT service, ts, value, row_number() OVER (PARTITION BY service ORDER BY ts) AS n, count(*) OVER (PARTITION BY service) AS total\n  FROM metrics WHERE metric = 'p95_ms' AND isfinite(value)),\nbase AS (SELECT service, median(value) AS base_ms FROM p WHERE n <= total // 3 GROUP BY service),\nrun AS (SELECT p.service, p.ts,\n               min(CASE WHEN p.value > 3 * b.base_ms THEN 1 ELSE 0 END) OVER (PARTITION BY p.service ORDER BY p.ts ROWS BETWEEN CURRENT ROW AND 2 FOLLOWING) = 1\n               AND count(*) OVER (PARTITION BY p.service ORDER BY p.ts ROWS BETWEEN CURRENT ROW AND 2 FOLLOWING) = 3 AS starts_run\n        FROM p JOIN base b USING (service)),\nonset AS (SELECT service, min(ts) AS onset FROM run WHERE starts_run GROUP BY service)\nSELECT c.id AS change_id, c.service, c.kind, c.summary, c.last_good_revision,\n       strftime(c.ts AT TIME ZONE 'UTC', '%H:%M:%S') AS changed_utc, strftime(o.onset AT TIME ZONE 'UTC', '%H:%M:%S') AS onset_utc,\n       round(epoch(o.onset) - epoch(c.ts)) AS seconds_to_onset\nFROM changes c JOIN onset o ON o.service = c.service\nWHERE c.ts <= o.onset AND c.ts >= o.onset - INTERVAL 30 MINUTE\nORDER BY seconds_to_onset",
+ "ran_at": "2026-12-18T12:13:33Z",
+ "row_count": 0,
+ "rows": [],
+ "id": "q:image-slow/change-before-onset"
+}

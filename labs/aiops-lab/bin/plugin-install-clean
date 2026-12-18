@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# bin/plugin-install-clean: install the built operator plugin into a clean Claude Code profile (module 10). It calls no model and needs no sign-in.
+# A clean profile is a new folder given to Claude Code as CLAUDE_CONFIG_DIR: nothing of yours is in it, and nothing of yours is changed.
+#   bin/plugin-install-clean            make the profile in runs/m10/profile, add the marketplace from dist/marketplace, install, list
+#   bin/plugin-install-clean remove     delete the profile
+set -euo pipefail
+cd "$(dirname "$0")/.."
+P=$PWD/runs/m10/profile
+[ "${1:-}" = remove ] && { rm -rf "$P"; echo "profile removed"; exit 0; }
+[ -d dist/marketplace/.claude-plugin ] || { echo "FAIL  no dist/marketplace: make plugin first" >&2; exit 1; }
+command -v claude >/dev/null || { echo "FAIL  claude is not installed" >&2; exit 1; }
+rm -rf "$P"; mkdir -p "$P"
+export CLAUDE_CONFIG_DIR=$P
+claude plugin marketplace add "$PWD/dist/marketplace"
+claude plugin install aiops-operator@aiops-team
+claude plugin list | grep -A4 "aiops-operator@aiops-team"

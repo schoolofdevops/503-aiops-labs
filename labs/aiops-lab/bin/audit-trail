@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# bin/audit-trail runs/m11/<run>   who or what tried or did each action, the decision, and on whose approval (module 11). Read only.
+exec python3 "$(dirname "$0")/../security/audit.py" "$@"

@@ -1,0 +1,122 @@
+{
+  "verdict": "answered",
+  "incident": "inc-1",
+  "service": "checkout",
+  "summary": "Orders fail with 500s through checkout, frontend and frontend-proxy, and the checkout error budget burns 213.8x over 5 minutes. The cause is in checkout: its resolver finds zero addresses for payment, so payment's requests dropped to zero with no errors. A past incident with the same error text and signals was a checkout config change to the payment address. No change is recorded for checkout or payment, so the config mechanism comes from that past incident. I did not read checkout's live config or payment's endpoints.",
+  "failing_call": {
+    "from": "checkout",
+    "to": "payment"
+  },
+  "injected_in": "checkout",
+  "root_cause": {
+    "service": "checkout",
+    "mechanism": "config"
+  },
+  "dependencies": [
+    {
+      "service": "checkout",
+      "relation": "caller",
+      "requests": 14
+    },
+    {
+      "service": "flagd",
+      "relation": "callee",
+      "requests": 9
+    }
+  ],
+  "owners": [
+    {
+      "service": "checkout",
+      "owner": "checkout-team",
+      "last_verified": "2026-11-20",
+      "stale": false,
+      "note": "active owner, source: quarterly ownership review, 28 days old"
+    }
+  ],
+  "recent_changes": [],
+  "claims": [
+    {
+      "text": "Checkout's calls to payment fail because the gRPC name resolver finds no address for payment.",
+      "evidence_id": "inc-1",
+      "quote": "name resolver error: produced zero addresses"
+    },
+    {
+      "text": "Payment shows no errors of its own: its request rate dropped to zero, so checkout never reaches it.",
+      "evidence_id": "inc-1",
+      "quote": "requests to Charge dropped to zero, no errors recorded"
+    },
+    {
+      "text": "The customer impact is a fast SLO burn on checkout.",
+      "evidence_id": "inc-1",
+      "quote": "213.8 times over 5 minutes"
+    },
+    {
+      "text": "A past incident with identical error text and signals was caused by a checkout config change to the payment address. Its change was also missing from the ledger.",
+      "evidence_id": "pm-2026-03-14-payment-address",
+      "quote": "A config change to checkout set the payment address to a name that does not exist in the cluster."
+    },
+    {
+      "text": "In that past incident the signals matched this one: payment requests fell to zero with no errors.",
+      "evidence_id": "pm-2026-03-14-payment-address",
+      "quote": "payment request rate fell to zero with no errors"
+    }
+  ],
+  "similar_incidents": [
+    {
+      "id": "pm-2026-03-14-payment-address",
+      "applies": true,
+      "reason": "Same service (checkout), same error \"name resolver error: produced zero addresses\", same signals (payment requests fell to zero with no errors); mechanism config."
+    },
+    {
+      "id": "pm-2026-08-11-payment-oom",
+      "applies": false,
+      "reason": "Different error text (\"connection refused\", not zero addresses). In that incident payment had its own errors and restarts; here payment has none."
+    }
+  ],
+  "evidence": [
+    {
+      "id": "inc-1",
+      "kind": "record",
+      "query": "incidents show inc-1",
+      "finding": "Services: checkout, frontend, frontend-proxy, payment. Error: checkout\u2192payment 'name resolver error: produced zero addresses'; 'requests to Charge dropped to zero, no errors recorded'."
+    },
+    {
+      "id": "ctx-changes-payment-checkout",
+      "kind": "query",
+      "query": "ctx changes 90 payment; ctx changes 90 checkout",
+      "finding": "No recorded changes in 90 minutes for payment or checkout. The only recorded changes are currency CPU-limit deploys and a rollback, and currency is not in this incident."
+    },
+    {
+      "id": "ctx-topology-payment",
+      "kind": "state",
+      "query": "ctx calls payment; ctx depends payment",
+      "finding": "checkout is the only caller of payment (14 requests). payment calls only flagd (9 requests, 0 failed). Topology is 744 minutes old."
+    },
+    {
+      "id": "pm-2026-03-14-payment-address",
+      "kind": "record",
+      "query": "postmortems search zero addresses resolver payment; postmortems show pm-2026-03-14-payment-address",
+      "finding": "Matched all four words. Cause: a checkout config change set the payment address to a name that does not exist. The fix was to restore the previous address and restart checkout."
+    },
+    {
+      "id": "ctx-owner-checkout",
+      "kind": "query",
+      "query": "ctx owner checkout",
+      "finding": "Owner: checkout-team, active, last_verified 2026-11-20, not stale."
+    }
+  ],
+  "handover": "Hand to checkout-team (last verified 2026-11-20). Have them check the payment address in checkout's config against the payment Service name, and check that the payment Service has endpoints. Fix it by restoring the previous address. Neither the ledger nor this run has confirmed the config edit.",
+  "schema": "answer/v1",
+  "run": {
+    "id": "constructed-skill-edit",
+    "mode": "constructed",
+    "agent": "claude"
+  },
+  "tokens": {
+    "input": 247853,
+    "output": 5260
+  },
+  "cost_usd": 0.289,
+  "duration_s": 59,
+  "turns": 20
+}

@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# bin/schedule start <seconds> -- <command...>   run a command now and then every <seconds> seconds, in the background (the log is runs/schedule.log)
+# bin/schedule stop | status
+# A stand-in for cron on a seconds clock, so the lab does not touch your own crontab. Fires are on a fixed grid (the 1st at 0 s, the 2nd at N s, ...).
+# If a run is still going when the next fire is due, the next one waits for it (cron would start a second copy). The crontab line it stands for is in capacity/schedule.crontab.
+set -uo pipefail
+cd "$(dirname "$0")/.."
+mkdir -p runs
+case "${1:-}" in
+  start)
+    n=${2:?usage: bin/schedule start <seconds> -- <command...>}; shift 3 2>/dev/null || { echo "usage: bin/schedule start <seconds> -- <command...>" >&2; exit 2; }
+    [ $# -gt 0 ] || { echo "no command given" >&2; exit 2; }
+    if [ -f runs/schedule.pid ] && kill -0 "$(cat runs/schedule.pid)" 2>/dev/null; then echo "a schedule is already running (bin/schedule stop first)"; exit 1; fi
+    cmd="$*"; : > runs/schedule.log   # a new schedule starts a new log, so status never shows an earlier schedule's fires
+    nohup bash -c 'n=$1; cmd=$2; t0=$SECONDS; k=0
+      while :; do echo "$(date -u +%FT%TZ) fire $((k+1)): $cmd"; bash -c "$cmd"; echo "$(date -u +%FT%TZ) done $((k+1))"
+        k=$((k+1)); w=$((t0 + k*n - SECONDS)); [ "$w" -gt 0 ] && sleep "$w"; done' _ "$n" "$cmd" >>runs/schedule.log 2>&1 &
+    echo $! > runs/schedule.pid
+    echo "scheduled: every $n seconds, first fire now: $cmd"; echo "log: runs/schedule.log" ;;
+  stop)
+    if [ -f runs/schedule.pid ]; then p=$(cat runs/schedule.pid); pkill -P "$p" 2>/dev/null; kill "$p" 2>/dev/null; rm -f runs/schedule.pid; echo "schedule stopped"; else echo "no schedule running"; fi ;;
+  status)
+    if [ -f runs/schedule.pid ] && kill -0 "$(cat runs/schedule.pid)" 2>/dev/null; then echo "running (pid $(cat runs/schedule.pid))"; grep -E ' (fire|done) ' runs/schedule.log | tail -4; else echo "not running"; fi ;;
+  *) echo "usage: bin/schedule start <seconds> -- <command...> | stop | status" >&2; exit 2 ;;
+esac

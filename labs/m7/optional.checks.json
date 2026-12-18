@@ -1,0 +1,34 @@
+{
+  "checks": [
+    {
+      "id": "predict-linear",
+      "describe": "the straight-line comparison prints a slope and a time to exhaustion",
+      "run": "cd labs/aiops-lab && make predict-linear 2>&1 | tail -3",
+      "assert": {
+        "matches": "straight line over the last 14 days: \\+?[0-9.]+ MiB per day"
+      },
+      "weight": 1,
+      "hint": "make predict-linear needs evals/m7-forecast.json only for the comparison text; it reads the seeded history directly."
+    },
+    {
+      "id": "scenario-labelled",
+      "describe": "the scenario output says it is an assumption",
+      "run": "cd labs/aiops-lab && make scenario UPLIFT=1.5 2>&1 | tail -3",
+      "assert": {
+        "contains": "ASSUMPTION, not a measurement"
+      },
+      "weight": 1,
+      "hint": "make scenario UPLIFT=1.5. Any scenario number must carry the word assumption."
+    },
+    {
+      "id": "hosted-export",
+      "describe": "the series was exported to CSV for the hosted run and the prompt file exists",
+      "run": "cd labs/aiops-lab && head -2 evals/m7-series.csv && test -f capacity/hosted-prompt.md && echo prompt-present",
+      "assert": {
+        "matches": "day,memory_peak_mib[\\s\\S]*prompt-present"
+      },
+      "weight": 1,
+      "hint": "duckdb -c \"COPY (...) TO 'evals/m7-series.csv' (HEADER)\" from the optional section."
+    }
+  ]
+}

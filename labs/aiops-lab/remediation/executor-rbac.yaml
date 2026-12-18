@@ -1,0 +1,29 @@
+# The identity of the executor: a ServiceAccount that can patch Deployments and exec into pods in the shop namespace, and nothing else.
+# It is not the agent's identity (operator-readonly, which can only read). The executor runs only an approved request.
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: remediation-executor, namespace: shop}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: remediation-executor, namespace: shop}
+rules:
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [get, list, watch, patch]
+  - apiGroups: [apps]
+    resources: [replicasets]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [pods/exec]
+    verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: remediation-executor, namespace: shop}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: remediation-executor}
+subjects:
+  - {kind: ServiceAccount, name: remediation-executor, namespace: shop}

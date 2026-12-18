@@ -1,0 +1,25 @@
+{
+  "checks": [
+    {
+      "id": "subagent-table",
+      "describe": "the comparison table prints with both designs",
+      "run": "cd labs/aiops-lab && python3 headless/compare.py table",
+      "assert": {
+        "matches": "(?s)single.*subagents"
+      },
+      "weight": 1,
+      "hint": "make subagent-table reads evals/m10-subagents.json, else the prepared file data/seed/prepared/m10-subagents.json. Neither: make subagent-compare (it calls a model, up to six runs)."
+    },
+    {
+      "id": "codex-job",
+      "describe": "a job ran with AGENT=codex and ended done or handed off with a reason",
+      "run": "cd labs/aiops-lab && jq -s 'map(select(.event==\"finished\")) | length >= 1' runs/m10/jobs.jsonl",
+      "assert": {
+        "contains": "true"
+      },
+      "weight": 1,
+      "hint": "Part: AGENT=codex make headless-up, bin/headless forget, make replay-webhook, then make jobs. Needs the codex command and sign-in.",
+      "needs": "live"
+    }
+  ]
+}

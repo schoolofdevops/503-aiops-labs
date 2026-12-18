@@ -1,0 +1,49 @@
+{
+  "schema": "registry/v1",
+  "namespace": "shop",
+  "shop_url": "http://localhost:8080",
+  "verify_wait_s": 60,
+  "services": {
+    "product-catalog": {
+      "release_switch": "productCatalogLockContention",
+      "probe": {"method": "GET", "path": "/api/products", "samples": 3, "max_seconds": 2.0}
+    },
+    "cart": {
+      "probe": {"method": "POST", "path": "/api/cart", "samples": 3, "max_seconds": 3.0,
+                "body": {"item": {"productId": "OLJCESPC7Z", "quantity": 1}, "userId": "verify-probe"}}
+    }
+  },
+  "flags": {
+    "productCatalogLockContention": "product-catalog",
+    "failedReadinessProbe": "cart"
+  },
+  "runbooks": {
+    "runbook-rollback-deployment": {
+      "title": "Roll a Deployment back to the last good revision the change ledger recorded",
+      "action": "rollback",
+      "risk": "medium",
+      "params": {
+        "service": {"type": "enum", "values": ["product-catalog", "cart"]},
+        "revision": {"type": "int", "min": 1, "max": 1000}
+      },
+      "preconditions": ["revision_is_ledger_last_good"],
+      "on_failure": "stop and escalate"
+    },
+    "runbook-restart-deployment": {
+      "title": "Restart a Deployment's pods (rolling restart)",
+      "action": "restart",
+      "risk": "low",
+      "params": {"service": {"type": "enum", "values": ["product-catalog", "cart"]}},
+      "preconditions": [],
+      "on_failure": "stop and escalate"
+    },
+    "runbook-flag-off": {
+      "title": "Turn one feature flag off in flagd",
+      "action": "flag-off",
+      "risk": "low",
+      "params": {"flag": {"type": "enum", "values": ["productCatalogLockContention", "failedReadinessProbe"]}},
+      "preconditions": [],
+      "on_failure": "stop and escalate"
+    }
+  }
+}

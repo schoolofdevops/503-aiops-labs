@@ -1,0 +1,25 @@
+#!/usr/bin/env python3
+"""bin/flag-wait <flag> <value>: ask the flag service, as the shop's page does, until it serves <value>. flagd reads the flag file a few
+seconds after bin/fault writes it, so the first answers can still be the old value. Polls every 5 s through the front door
+(localhost:8080, make port-forward), prints what it sees, gives up after 90 s. Standard library only. Only reads."""
+import json, sys, time, urllib.request
+
+if len(sys.argv) != 3:
+    sys.exit("usage: bin/flag-wait <flag> <value>   e.g. bin/flag-wait imageSlowLoad 5000")
+flag, want = sys.argv[1], sys.argv[2]
+URL = "http://localhost:8080/flagservice/flagd.evaluation.v1.Service/ResolveInt"
+t0 = time.time()
+while True:
+    try:
+        req = urllib.request.Request(URL, data=json.dumps({"flagKey": flag}).encode(), headers={"content-type": "application/json"})
+        got = str(json.load(urllib.request.urlopen(req, timeout=10)).get("value", 0))
+    except Exception as e:   # a dropped forward or a half-written reply: say so and ask again
+        got = "no answer (%s)" % e.__class__.__name__
+    waited = int(time.time() - t0)
+    if got == want:
+        print("flag %s serves %s, after %d s" % (flag, got, waited))
+        sys.exit(0)
+    if waited >= 90:
+        sys.exit("flag %s still serves %s after 90 s. Check bin/fault list and the port-forward (make port-forward)" % (flag, got))
+    print("flag %s serves %s, waiting for %s" % (flag, got, want), flush=True)
+    time.sleep(5)

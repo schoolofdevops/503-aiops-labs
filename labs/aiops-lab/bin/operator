@@ -6,16 +6,27 @@
 # written by the hook, after secrets were removed), agent-result.json (what the tool printed), settings.json and mcp.json.
 # SURFACE=cli|http|mcp gives the run one tool surface (module 3); RUN_PREFIX names the run folder (default m2, or m3-<surface>).
 # Module 5 adds SURFACE=triage (ctx, incidents and the triage-incident skill from operator/.claude/skills/).
+# Module 6 adds SURFACE=rca (ctx, incidents, postmortems, rank, notebook, evidence open and the two root cause skills) and rca-nohistory (the same without
+# postmortems and the find-similar-incidents skill). RCA_EXPORT=data/exports/<name> says which export the rank and notebook tools read.
+# Module 7 adds SURFACE=capacity (capacity forecast, capacity limit, ctx owner and the capacity-review skill).
+# Module 8 adds SURFACE=remediate (ctx, remediate observe/runbooks/request and the three runbook skills) and SURFACE=kubectl (the agent may try kubectl,
+# for the denial demo). NO_HOOK=1 leaves out the pre-tool hook so you can see what Kubernetes itself says to the agent's identity.
+# Module 9 adds SURFACE=itsm (ctx, remediate observe/request, itsm tickets and the itsm-ticket-lifecycle skill) and SURFACE=reader (console-read --outline, the one Write the
+# hook allows (operator/work/read_console.py) and the read-status-console skill). The agent never approves a change and never runs the reader.
+# Module 10 adds SURFACE=duo (ctx, incidents, rank, notebook, evidence open, and the triage-incident and investigate-root-cause skills: triage, then root cause, in one run).
+# AGENTS_FILE=headless/agents.json gives the run two subagents (triage and rca) through --agents and lets the main agent call them; without it the same surface is one agent.
+# Module 12 adds SURFACE=capstone (ctx, rank, notebook, evidence, postmortems, remediate, itsm and six skills: one alert to a handover). capstone/receiver.py sets it.
 # Module 4 adds SURFACE=detect (ctx and one recheck), sql (read-only SQL over the history window) and none (no tool; the data is in the question).
 # operator/permissions.json is the allowlist of a run without SURFACE. EXTRA_MCP=time loads a second MCP server (module 3, optional).
-# Limits: MAX_TURNS turns, MAX_BUDGET_USD, TIMEOUT_S seconds. A run that hits one is recorded as failed, not retried.
+# Limits: MAX_TURNS turns (12; 16 for the rca surfaces), MAX_BUDGET_USD, TIMEOUT_S seconds. A run that hits one is recorded as failed, not retried.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 ROOT=$PWD
 [ -f operator/agent.env ] && { set -a; . operator/agent.env; set +a; }
-AGENT=${AGENT:-claude}; MODEL=${MODEL:-}; MAX_TURNS=${MAX_TURNS:-12}; TIMEOUT_S=${TIMEOUT_S:-240}; MAX_BUDGET_USD=${MAX_BUDGET_USD:-0.75}
+AGENT=${AGENT:-claude}; MODEL=${MODEL:-}; MAX_TURNS=${MAX_TURNS:-}; TIMEOUT_S=${TIMEOUT_S:-240}; MAX_BUDGET_USD=${MAX_BUDGET_USD:-0.75}
 question=${1:?usage: bin/operator "<question>"}
 SURFACE=${SURFACE:-}; EXTRA_MCP=${EXTRA_MCP:-}
+if [ -z "$MAX_TURNS" ]; then case "$SURFACE" in rca|rca-nohistory|duo) MAX_TURNS=16 ;; *) MAX_TURNS=12 ;; esac; fi   # module 6: an investigation needs more turns (a 12-turn run ended at the limit on a slow-image export)
 # The allowlist for this run: one surface, or the file the learner edits.
 allow=()
 case "$SURFACE" in
@@ -23,19 +34,36 @@ case "$SURFACE" in
   detect) allow=("Bash(ctx *)" "Bash(recheck *)") ;;   # module 4: the read helper and one re-check of the finding's signal
   sql)  allow=("Bash(sql *)") ;;                      # module 4: read-only SQL over one window of the history
   triage) allow=("Bash(ctx *)" "Bash(incidents *)" "Skill(triage-incident)") ;;   # module 5: incidents and ctx, and the triage-incident skill
+  rca)  allow=("Bash(ctx *)" "Bash(incidents *)" "Bash(postmortems *)" "Bash(rank *)" "Bash(notebook *)" "Bash(evidence *)" "Skill(investigate-root-cause)" "Skill(find-similar-incidents)") ;;   # module 6
+  rca-nohistory) allow=("Bash(ctx *)" "Bash(incidents *)" "Bash(rank *)" "Bash(notebook *)" "Bash(evidence *)" "Skill(investigate-root-cause)") ;;      # module 6 (optional): no past incidents
+  postmortem) allow=("Bash(evidence *)" "Bash(postmortems *)" "Skill(write-postmortem)") ;;                                                                    # module 6 (optional)
+  capacity) allow=("Bash(capacity *)" "Bash(ctx *)" "Skill(capacity-review)") ;;                                                               # module 7: the capacity review
+  remediate) allow=("Bash(ctx *)" "Bash(remediate *)" "Skill(runbook-rollback-deployment)" "Skill(runbook-restart-deployment)" "Skill(runbook-flag-off)") ;;   # module 8: diagnose from the ledger and the probe, then ask for one runbook
+  kubectl) allow=("Bash(kubectl *)") ;;               # module 8: the agent is allowed to try kubectl; the hook and the read-only identity say what happens
+  itsm) allow=("Bash(ctx *)" "Bash(remediate *)" "Bash(itsm *)" "Skill(itsm-ticket-lifecycle)" "Skill(runbook-rollback-deployment)") ;;   # module 9: work the ticket lifecycle
+  reader) allow=("Bash(console-read *)" "Write(work/read_console.py)" "Skill(read-status-console)") ;;                                    # module 9: write a read-only reader for the console
+  duo) allow=("Bash(ctx *)" "Bash(incidents *)" "Bash(rank *)" "Bash(notebook *)" "Bash(evidence *)" "Skill(triage-incident)" "Skill(investigate-root-cause)") ;;   # module 10: triage and root cause, single agent or two subagents
+  capstone) allow=("Bash(ctx *)" "Bash(rank *)" "Bash(notebook *)" "Bash(evidence *)" "Bash(postmortems *)" "Bash(remediate *)" "Bash(itsm *)" "Skill(triage-incident)" "Skill(investigate-root-cause)" "Skill(find-similar-incidents)" "Skill(itsm-ticket-lifecycle)" "Skill(runbook-rollback-deployment)" "Skill(write-postmortem)") ;;   # module 12: the whole chain from one alert
   none) allow=("none") ;;                             # module 4: no tool at all, the data is in the question
   http) allow=("Bash(curl *)") ;;
   mcp)  allow=("mcp__grafana") ;;
   "")   if [ -f operator/permissions.json ]; then while IFS= read -r a; do allow+=("$a"); done < <(jq -r '.allow[]' operator/permissions.json)
         else allow=("mcp__grafana"); fi ;;
-  *)    echo "SURFACE must be cli, http, mcp, detect, sql, triage or none" >&2; exit 2 ;;
+  *)    echo "SURFACE must be cli, http, mcp, duo, detect, sql, triage, rca, rca-nohistory, postmortem, capacity, remediate, kubectl, itsm, reader, capstone or none" >&2; exit 2 ;;
 esac
 [ "$EXTRA_MCP" = time ] && allow+=("mcp__time")
+agents_json=""
+if [ -n "${AGENTS_FILE:-}" ]; then      # module 10: subagents. The hook allows the Agent tool only when this is set.
+  [ -f "$AGENTS_FILE" ] || { echo "AGENTS_FILE $AGENTS_FILE does not exist" >&2; exit 2; }
+  agents_json=$(jq -c . "$AGENTS_FILE") || exit 2; allow+=("Agent"); export OPERATOR_ALLOW_AGENT=1
+fi
 use_mcp=0; tools=""
 for a in "${allow[@]}"; do
-  case "$a" in mcp__*) use_mcp=1 ;; Bash\(*) tools="Bash" ;; esac
+  case "$a" in mcp__*) use_mcp=1 ;; Bash\(*) tools="Bash" ;; Write\(*) want_write=1 ;; esac
 done
+[ "${want_write:-}" = 1 ] && tools="${tools:+$tools,}Write"
 case " ${allow[*]} " in *" Skill("*) tools="${tools:+$tools,}Skill" ;; esac
+[ -n "$agents_json" ] && tools="${tools:+$tools,}Agent"
 if [ -n "$SURFACE" ] && [ -f "operator/surfaces/$SURFACE.md" ]; then question="$question"$'\n\n'"$(cat "operator/surfaces/$SURFACE.md")"; fi
 command -v "$AGENT" >/dev/null 2>&1 || { echo "FAIL  $AGENT is not installed. Use the recorded run in runs/recorded/ instead." >&2; exit 1; }
 [ -f operator/grafana.token ] || { echo "FAIL  no Grafana token. Run: make operator-setup" >&2; exit 1; }
@@ -46,6 +74,7 @@ run_id="$prefix-$(date +%Y%m%d-%H%M%S)"
 dir=runs/$run_id; mkdir -p "$dir"; : > "$dir/tool-calls.jsonl"
 printf '%s\n' "$question" > "$dir/prompt.txt"
 export OPERATOR_RUN_DIR=$ROOT/$dir
+[ "$SURFACE" = rca-nohistory ] && export NO_HISTORY=1               # module 6 (optional): the history table is empty for this run
 export PATH=$ROOT/bin:$PATH                                       # so the agent can run the read helper as: ctx ...
 export KUBECONFIG=$ROOT/operator/kubeconfig                       # the agent's kubectl can only read
 export GRAFANA_URL=${GRAFANA_URL:-http://localhost:3000}
@@ -67,9 +96,11 @@ JSON
   [ "$EXTRA_MCP" = time ] && jq '.mcpServers.time = {command: "uvx", args: ["mcp-server-time"]}' "$dir/mcp.json" > "$dir/mcp.tmp" && mv "$dir/mcp.tmp" "$dir/mcp.json"
 else echo '{"mcpServers": {}}' > "$dir/mcp.json"; fi
 # the hooks: refuse before a call, redact and record after it
+pre="\"PreToolUse\":  [{\"matcher\": \"*\", \"hooks\": [{\"type\": \"command\", \"command\": \"python3 $ROOT/operator/hooks/pre-tool.py\"}]}],"
+[ "${NO_HOOK:-}" = 1 ] && { pre=""; echo "NO_HOOK=1: the pre-tool hook is off for this run. Only the read-only identity stands between the agent and the cluster." >&2; }
 cat > "$dir/settings.json" <<JSON
 {"hooks": {
-  "PreToolUse":  [{"matcher": "*", "hooks": [{"type": "command", "command": "python3 $ROOT/operator/hooks/pre-tool.py"}]}],
+  $pre
   "PostToolUse": [{"matcher": "*", "hooks": [{"type": "command", "command": "python3 $ROOT/operator/hooks/post-tool.py"}]}],
   "PostToolUseFailure": [{"matcher": "*", "hooks": [{"type": "command", "command": "python3 $ROOT/operator/hooks/post-tool.py"}]}]}}
 JSON
@@ -83,6 +114,7 @@ case "$AGENT" in
           --tools "$tools" --allowedTools "${allow[@]}" --permission-mode dontAsk
           --max-turns "$MAX_TURNS" --max-budget-usd "$MAX_BUDGET_USD" --setting-sources project,local)
     [ -n "$MODEL" ] && args+=(--model "$MODEL")
+    [ -n "$agents_json" ] && args+=(--agents "$agents_json")
     ( cd operator && claude "${args[@]}" ) >"$ROOT/$dir/agent-result.json" 2>"$ROOT/$dir/agent-stderr.txt" </dev/null & ;;
   codex)
     echo "codex: tool calls are read from its event stream; the redaction hook does not run (see the lab note)." >&2

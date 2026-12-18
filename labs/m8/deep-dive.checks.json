@@ -1,0 +1,24 @@
+{
+  "checks": [
+    {
+      "id": "dd-revert-branch",
+      "describe": "the stand-in repository has a revert commit on fix/revert-release-1.31 that changes only RELEASE",
+      "run": "cd labs/aiops-lab/runs/m8/gitops && git diff main fix/revert-release-1.31 --stat",
+      "assert": {
+        "contains": "product-catalog.env"
+      },
+      "weight": 2,
+      "hint": "Run section 2 and then section 3 of the Deep Dive from labs/aiops-lab. The repository is runs/m8/gitops; the branch is fix/revert-release-1.31."
+    },
+    {
+      "id": "dd-main-unmerged",
+      "describe": "the agent's branch was not merged: main still has the release 1.31 commit on top",
+      "run": "cd labs/aiops-lab/runs/m8/gitops && git log main --oneline -1",
+      "assert": {
+        "matches": "release 1.31"
+      },
+      "weight": 2,
+      "hint": "main must still end with the release 1.31 commit. The merge belongs to a person, so the Deep Dive never runs it."
+    }
+  ]
+}

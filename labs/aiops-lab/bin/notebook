@@ -1,0 +1,82 @@
+#!/usr/bin/env python3
+"""bin/notebook: the SQL notebook of module 6. Read-only SQL over the export, the change ledger and the past incidents.
+
+  notebook list                 the saved queries in rca/queries.sql
+  notebook run <name>           run one saved query; the result is saved as evidence q:<export>/<name>
+  notebook sql "<SELECT ...>"   run your own query (one statement, no semicolon); saved as evidence q:<export>/adhoc-<hash>
+
+Tables: metrics(ts, metric, service, value) from the export, changes(...) from context/changes.jsonl, history(...) from
+context/history/incidents.jsonl. The export is data/exports/latest, or the folder in RCA_EXPORT. Made to be handed to an agent, in
+layers: the hook allows only this command; the tables are copied into an in-memory database first; then DuckDB is told to refuse
+file and network access and to stop changing its settings. At most 200 rows come back. Standard library only; needs duckdb."""
+import hashlib
+import json
+import os
+import re
+import sys
+import time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "rca"))
+import lib  # noqa: E402
+
+CHANGE_COLS = "{id:'VARCHAR', ts:'VARCHAR', service:'VARCHAR', kind:'VARCHAR', summary:'VARCHAR', last_good_revision:'VARCHAR', new_revision:'VARCHAR'}"
+HIST_COLS = "{id:'VARCHAR', date:'VARCHAR', service:'VARCHAR', mechanism:'VARCHAR', title:'VARCHAR', error:'VARCHAR', cause:'VARCHAR', fix:'VARCHAR'}"
+
+
+def saved():
+    text = open(os.path.join(ROOT, "rca", "queries.sql")).read()
+    out = {}
+    for part in re.split(r"^-- name: ", text, flags=re.M)[1:]:
+        name, _, body = part.partition("\n")
+        out[name.strip()] = body.strip().rstrip(";")
+    return out
+
+
+def preamble(export):
+    ledger, hist = os.path.join(ROOT, "context", "changes.jsonl"), os.path.join(ROOT, "context", "history", "incidents.jsonl")
+    sql = ["SET TimeZone='UTC'",
+           "CREATE TABLE metrics AS SELECT ts, metric, service, value FROM read_parquet('%s/metrics.parquet')" % export,
+           "CREATE TABLE changes(id VARCHAR, ts TIMESTAMPTZ, service VARCHAR, kind VARCHAR, summary VARCHAR, last_good_revision VARCHAR, new_revision VARCHAR)"]
+    if os.path.exists(ledger) and os.path.getsize(ledger):
+        sql.append("INSERT INTO changes SELECT id, CAST(ts AS TIMESTAMPTZ), service, kind, summary, last_good_revision, new_revision FROM read_json('%s', format='newline_delimited', columns=%s)" % (ledger, CHANGE_COLS))
+    sql.append("CREATE TABLE history AS SELECT * FROM read_json('%s', format='newline_delimited', columns=%s)%s" % (hist, HIST_COLS, " WHERE false" if os.environ.get("NO_HISTORY") == "1" else ""))
+    sql += ["SET enable_external_access=false", "SET disabled_filesystems='LocalFileSystem'", "SET lock_configuration=true"]
+    return "; ".join(sql)
+
+
+def run(ref, query):
+    export, name = lib.export_dir()
+    if not os.path.exists(os.path.join(export, "metrics.parquet")):
+        sys.exit("notebook: %s/metrics.parquet not found. Export a window first: make export-window MINUTES=8 NAME=bad-deploy LATENCY=1" % os.path.relpath(export, ROOT))
+    try:
+        rows = lib.duckdb_json("%s; SELECT * FROM (%s) AS q LIMIT 200" % (preamble(export), query))
+    except RuntimeError as e:
+        sys.exit("notebook: the query failed: %s" % e)
+    ref = ref.replace("<export>", name)
+    path = lib.save(ref, {"kind": "query", "export": name, "query": query, "ran_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "row_count": len(rows), "rows": rows})
+    print("%s   (%d rows, saved in %s)\n" % (ref, len(rows), path))
+    print(lib.table(rows))
+
+
+def main(args):
+    if args == ["list"]:
+        for name, q in saved().items():
+            print(name)
+        return
+    if len(args) == 2 and args[0] == "run":
+        q = saved().get(args[1])
+        if q is None:
+            sys.exit("notebook: no saved query %r. Saved queries: %s" % (args[1], ", ".join(saved())))
+        return run("q:<export>/" + args[1], q)
+    if len(args) == 2 and args[0] == "sql":
+        q = args[1].strip()
+        if ";" in q or "\n" in q:
+            sys.exit("notebook: one statement, no semicolon, one line")
+        if not re.match(r"(?i)(select|with)\s", q):
+            sys.exit("notebook: the statement must start with select or with")
+        return run("q:<export>/adhoc-" + hashlib.sha1(q.encode()).hexdigest()[:8], q)
+    sys.exit('usage: notebook list | notebook run <name> | notebook sql "<SELECT ...>"')
+
+
+main(sys.argv[1:])

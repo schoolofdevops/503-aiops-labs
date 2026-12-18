@@ -1,0 +1,82 @@
+{
+ "kind": "record",
+ "export": "bad-deploy",
+ "topology_generated_at": "2026-12-17T18:39:19Z",
+ "services_with_latency": 8,
+ "note": "a score says where to look first; it is not a verdict",
+ "candidates": [
+  {
+   "service": "product-catalog",
+   "base_ms": 61.5,
+   "peak_ms": 16384.0,
+   "ratio": 266.6,
+   "onset_utc": "09:24:10",
+   "origin": true,
+   "callers_slower": [
+    "checkout"
+   ],
+   "change": {
+    "id": "chg-20261218T092322Z-product-catalog",
+    "kind": "deploy",
+    "summary": "product-catalog: release 1.31 with the inventory sync job (the bad deploy)",
+    "seconds_before_onset": 48
+   },
+   "findings": [],
+   "score": 8,
+   "why": [
+    "no service it calls got slower first",
+    "callers also slower: checkout",
+    "deploy recorded 48 s before the onset"
+   ]
+  },
+  {
+   "service": "shipping",
+   "base_ms": 30.2,
+   "peak_ms": 974.4,
+   "ratio": 32.3,
+   "onset_utc": "09:24:55",
+   "origin": true,
+   "callers_slower": [
+    "checkout"
+   ],
+   "change": null,
+   "findings": [],
+   "score": 5,
+   "why": [
+    "no service it calls got slower first",
+    "callers also slower: checkout"
+   ]
+  },
+  {
+   "service": "frontend-proxy",
+   "base_ms": 396.6,
+   "peak_ms": 14506.7,
+   "ratio": 36.6,
+   "onset_utc": "09:24:10",
+   "origin": true,
+   "callers_slower": [],
+   "change": null,
+   "findings": [],
+   "score": 4,
+   "why": [
+    "no service it calls got slower first"
+   ]
+  },
+  {
+   "service": "checkout",
+   "base_ms": 199.5,
+   "peak_ms": 716.8,
+   "ratio": 3.6,
+   "onset_utc": "09:25:10",
+   "origin": false,
+   "callers_slower": [],
+   "change": null,
+   "findings": [],
+   "score": 0,
+   "why": [
+    "waits on product-catalog, shipping, which got slower no later than it did"
+   ]
+  }
+ ],
+ "id": "rank:bad-deploy"
+}

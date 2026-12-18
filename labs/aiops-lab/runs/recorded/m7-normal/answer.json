@@ -1,0 +1,64 @@
+{
+  "verdict": "answered",
+  "service": "valkey-cart",
+  "value": 26.3,
+  "summary": "The forecast still applies to valkey-cart: the limit it assumed (20 MiB) matches the effective limit now (20 MiB, the container limit; valkey maxmemory is 0, so valkey sets no limit of its own). The forecast file (AutoETS, 80% level, as of 2026-11-15) gives 26.3 days to exhaustion, date 2026-12-11. The interval runs from 20.2 days at the earliest to 26.8 at the latest, a 6.6-day spread. The backtest's error at 8 to 14 days is about a sixth of the baseline's (ratio 0.16). Warning finding: fnd-20261124T000000Z-valkey-cart-memory_peak_mib.",
+  "evidence": [
+    {
+      "id": "ev-1",
+      "kind": "record",
+      "query": "capacity forecast",
+      "finding": "limit_mib 20, synthetic 42-day history, as_of 2026-11-15, last_observed 16.5 MiB; time_to_exhaustion point 26.3 d (earliest 20.2, latest 26.8); exhaustion_date 2026-12-11; backtest ratio_8_14 0.16."
+    },
+    {
+      "id": "ev-2",
+      "kind": "state",
+      "query": "capacity limit",
+      "finding": "effective_limit_mib 20.0 = container_limit_mib 20.0; valkey_maxmemory_mib 0.0 (no limit inside valkey); used_memory_mib 1.64."
+    },
+    {
+      "id": "ev-3",
+      "kind": "record",
+      "query": "ctx owner valkey-cart",
+      "finding": "owner platform-team, owner_active true, last_verified 2026-11-02, stale false, source quarterly ownership review, tier-1."
+    }
+  ],
+  "owners": [
+    {
+      "service": "valkey-cart",
+      "owner": "platform-team",
+      "last_verified": "2026-11-02",
+      "stale": false,
+      "note": "Active owner from the quarterly ownership review, 46 days old, not stale."
+    }
+  ],
+  "capacity_review": {
+    "resource": "valkey-cart",
+    "limit_mib_assumed": 20,
+    "limit_mib_now": 20,
+    "forecast_applies": true,
+    "time_to_exhaustion_days": 26.3,
+    "exhaustion_date": "2026-12-11",
+    "assumptions": [
+      "The history is the seeded, synthetic 42-day series, which stands in for the store's own history. The store's live use (1.64 MiB) is not that series.",
+      "Growth continues at the rate seen in the history (AutoETS AAA, weekly season).",
+      "The limit is 20 MiB, the container limit. Valkey maxmemory is 0, so nothing inside valkey caps the store or evicts keys first.",
+      "The forecast file does not say sale traffic is included, so Meteor Shower Sale load is not in the forecast."
+    ],
+    "owner": "platform-team",
+    "next_decision": "platform-team decides whether to raise the valkey-cart container memory limit or set a valkey maxmemory with an eviction policy. They should decide within 20.2 days of the forecast's as_of date (2026-11-15), which is the earliest exhaustion estimate."
+  },
+  "schema": "answer/v1",
+  "run": {
+    "id": "m7-20261218-160535",
+    "mode": "recorded",
+    "agent": "claude"
+  },
+  "tokens": {
+    "input": 57604,
+    "output": 1983
+  },
+  "cost_usd": 0.1501,
+  "duration_s": 24,
+  "turns": 7
+}

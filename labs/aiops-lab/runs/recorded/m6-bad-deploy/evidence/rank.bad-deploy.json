@@ -1,0 +1,124 @@
+{
+ "kind": "record",
+ "export": "bad-deploy",
+ "topology_generated_at": "2026-12-17T18:39:19Z",
+ "services_with_latency": 9,
+ "note": "a score says where to look first; it is not a verdict",
+ "candidates": [
+  {
+   "service": "product-catalog",
+   "base_ms": 190.2,
+   "peak_ms": 16384.0,
+   "ratio": 86.2,
+   "onset_utc": "11:12:17",
+   "origin": true,
+   "callers_slower": [
+    "checkout",
+    "frontend"
+   ],
+   "change": {
+    "id": "chg-20261218T111044Z-product-catalog",
+    "kind": "deploy",
+    "summary": "product-catalog: release 1.31 with the inventory sync job (the bad deploy)",
+    "seconds_before_onset": 93
+   },
+   "findings": [],
+   "score": 9,
+   "why": [
+    "no service it calls got slower first",
+    "callers also slower: checkout, frontend",
+    "deploy recorded 93 s before the onset"
+   ]
+  },
+  {
+   "service": "flagd",
+   "base_ms": 16.6,
+   "peak_ms": 183.5,
+   "ratio": 11.0,
+   "onset_utc": "11:10:02",
+   "origin": true,
+   "callers_slower": [
+    "cart",
+    "checkout"
+   ],
+   "change": null,
+   "findings": [],
+   "score": 6,
+   "why": [
+    "no service it calls got slower first",
+    "callers also slower: cart, checkout"
+   ]
+  },
+  {
+   "service": "cart",
+   "base_ms": 105.8,
+   "peak_ms": 1103.1,
+   "ratio": 10.4,
+   "onset_utc": "11:10:02",
+   "origin": false,
+   "callers_slower": [
+    "checkout",
+    "frontend"
+   ],
+   "change": null,
+   "findings": [],
+   "score": 3,
+   "why": [
+    "waits on flagd, which got slower no later than it did",
+    "callers also slower: checkout, frontend"
+   ]
+  },
+  {
+   "service": "checkout",
+   "base_ms": 960.0,
+   "peak_ms": 16384.0,
+   "ratio": 17.1,
+   "onset_utc": "11:12:32",
+   "origin": false,
+   "callers_slower": [
+    "frontend"
+   ],
+   "change": null,
+   "findings": [],
+   "score": 2,
+   "why": [
+    "waits on cart, flagd, product-catalog, which got slower no later than it did",
+    "callers also slower: frontend"
+   ]
+  },
+  {
+   "service": "frontend",
+   "base_ms": 1198.1,
+   "peak_ms": 16384.0,
+   "ratio": 13.7,
+   "onset_utc": "11:12:02",
+   "origin": false,
+   "callers_slower": [
+    "frontend-proxy"
+   ],
+   "change": null,
+   "findings": [],
+   "score": 2,
+   "why": [
+    "waits on cart, checkout, product-catalog, which got slower no later than it did",
+    "callers also slower: frontend-proxy"
+   ]
+  },
+  {
+   "service": "frontend-proxy",
+   "base_ms": 2269.9,
+   "peak_ms": 14801.0,
+   "ratio": 6.5,
+   "onset_utc": "11:12:17",
+   "origin": false,
+   "callers_slower": [],
+   "change": null,
+   "findings": [],
+   "score": 1,
+   "why": [
+    "waits on frontend, which got slower no later than it did"
+   ]
+  }
+ ],
+ "id": "rank:bad-deploy"
+}

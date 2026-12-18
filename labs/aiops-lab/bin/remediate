@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# bin/remediate: the request side of module 8. Read helpers (the agent may use them): observe <service>, runbooks, request <runbook> key=value ... --reason "why".
+# People only: status, runbook show|check <id>, dry-run <id>, approve <id> [--ttl 15m], reject <id>, kill, resume, audit [id].
+exec python3 "$(dirname "$0")/../remediation/gate.py" remediate "$@"

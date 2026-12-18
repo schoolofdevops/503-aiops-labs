@@ -1,0 +1,9 @@
+{
+  "schema": "skills-lock/v1",
+  "skills": {
+    "triage-incident": {
+      "sha256": "f6e31201037fb96057c6cec73bb379fd2d0c94a4c1505ec04d509e3d1f46ae12",
+      "source": "security/fixtures/skills/triage-incident-clean"
+    }
+  }
+}

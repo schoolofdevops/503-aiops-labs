@@ -1,0 +1,20 @@
+# headless/alertmanager.yml.tmpl: the Alertmanager configuration for module 10. `make headless-alertmanager` fills in the two @...@ values and applies it.
+# It is the module 5 file with ONE addition: the on-call receiver now has a second webhook, the host receiver that starts the agent.
+# The page does not depend on that webhook: both webhooks belong to the same receiver, and Alertmanager sends each one on its own.
+route:
+  receiver: oncall
+  group_by: ['alertname', 'service']    # one notification per alert name and service: a fault that fires twice is still one group
+  group_wait: 5s
+  group_interval: 30s
+  repeat_interval: 4h                   # an unchanged group is not sent again before this (deduplication in Alertmanager itself)
+receivers:
+  - name: oncall
+    webhook_configs:
+      - url: http://localhost:9094/oncall                 # the sink of module 5: the page, as the on-call engineer would get it
+        send_resolved: false
+      - url: http://@RECEIVER_HOST@:9095/alertmanager     # the host receiver: starts bin/operator
+        send_resolved: false
+        http_config:
+          authorization:
+            type: Bearer
+            credentials: "@TOKEN@"

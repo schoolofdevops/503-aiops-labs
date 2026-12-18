@@ -1,0 +1,29 @@
+{
+  "id": "run-a",
+  "note": "supplied teaching result set; the numbers are constructed for this lab, not measured on your machine",
+  "changed": "deploy: product-catalog scaled to 2 replicas (a normal, recorded change)",
+  "model": "model-a",
+  "detector": "zscore-v1",
+  "input": {
+    "checkout_p95_ms": {
+      "mean": 241.0,
+      "std": 24.0
+    },
+    "orders_per_min": {
+      "mean": 14.2,
+      "std": 3.0
+    }
+  },
+  "live_findings_per_day": 19,
+  "detector_replay": {
+    "labelled_windows": 6,
+    "found": 6,
+    "false_alarms": 1
+  },
+  "agent_replay": {
+    "cases": 5,
+    "claims": 25,
+    "claims_verified": 24,
+    "correct_service": 5
+  }
+}

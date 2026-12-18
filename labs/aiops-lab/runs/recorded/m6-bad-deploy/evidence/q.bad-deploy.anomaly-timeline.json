@@ -1,0 +1,52 @@
+{
+ "kind": "query",
+ "export": "bad-deploy",
+ "query": "-- Which services got slower, by how much, and in what order. Baseline = median of the first third of the window; onset = first of\n-- 3 points in a row (45 s) above 3 times the baseline, the same rule as bin/rank, so one warm-up spike is not an onset.\nWITH p AS (\n  SELECT service, ts, value, row_number() OVER (PARTITION BY service ORDER BY ts) AS n, count(*) OVER (PARTITION BY service) AS total\n  FROM metrics WHERE metric = 'p95_ms' AND isfinite(value)),\nbase AS (SELECT service, median(value) AS base_ms FROM p WHERE n <= total // 3 GROUP BY service),\nrun AS (SELECT p.service, p.ts, p.value, b.base_ms,\n               min(CASE WHEN p.value > 3 * b.base_ms THEN 1 ELSE 0 END) OVER (PARTITION BY p.service ORDER BY p.ts ROWS BETWEEN CURRENT ROW AND 2 FOLLOWING) = 1\n               AND count(*) OVER (PARTITION BY p.service ORDER BY p.ts ROWS BETWEEN CURRENT ROW AND 2 FOLLOWING) = 3 AS starts_run\n        FROM p JOIN base b USING (service)),\nonset AS (SELECT service, base_ms, min(ts) AS onset FROM run WHERE starts_run GROUP BY service, base_ms)\nSELECT o.service, round(o.base_ms, 1) AS base_ms, round(max(r.value), 1) AS peak_ms, round(max(r.value) / o.base_ms, 1) AS ratio,\n       strftime(o.onset AT TIME ZONE 'UTC', '%H:%M:%S') AS onset_utc\nFROM onset o JOIN run r ON r.service = o.service AND r.ts >= o.onset\nGROUP BY o.service, o.base_ms, o.onset\nHAVING max(r.value) - o.base_ms > 20\nORDER BY o.onset, o.service",
+ "ran_at": "2026-12-18T12:11:33Z",
+ "row_count": 6,
+ "rows": [
+  {
+   "service": "cart",
+   "base_ms": 105.8,
+   "peak_ms": 1103.1,
+   "ratio": 10.4,
+   "onset_utc": "11:10:02"
+  },
+  {
+   "service": "flagd",
+   "base_ms": 16.6,
+   "peak_ms": 183.5,
+   "ratio": 11.0,
+   "onset_utc": "11:10:02"
+  },
+  {
+   "service": "frontend",
+   "base_ms": 1198.1,
+   "peak_ms": 16384.0,
+   "ratio": 13.7,
+   "onset_utc": "11:12:02"
+  },
+  {
+   "service": "frontend-proxy",
+   "base_ms": 2269.9,
+   "peak_ms": 14801.0,
+   "ratio": 6.5,
+   "onset_utc": "11:12:17"
+  },
+  {
+   "service": "product-catalog",
+   "base_ms": 190.2,
+   "peak_ms": 16384.0,
+   "ratio": 86.2,
+   "onset_utc": "11:12:17"
+  },
+  {
+   "service": "checkout",
+   "base_ms": 960.0,
+   "peak_ms": 16384.0,
+   "ratio": 17.1,
+   "onset_utc": "11:12:32"
+  }
+ ],
+ "id": "q:bad-deploy/anomaly-timeline"
+}

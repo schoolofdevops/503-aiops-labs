@@ -1,0 +1,17 @@
+{
+ "kind": "query",
+ "export": "image-slow",
+ "query": "-- Which services got slower, by how much, and in what order. Baseline = median of the first third of the window; onset = first point above 3 times the baseline.\nWITH p AS (\n  SELECT service, ts, value, ntile(3) OVER (PARTITION BY service ORDER BY ts) AS third\n  FROM metrics WHERE metric = 'p95_ms' AND isfinite(value)),\nbase AS (SELECT service, median(value) AS base_ms FROM p WHERE third = 1 GROUP BY service)\nSELECT p.service, round(b.base_ms, 1) AS base_ms, round(max(p.value), 1) AS peak_ms, round(max(p.value) / b.base_ms, 1) AS ratio,\n       strftime(min(p.ts) FILTER (WHERE p.value > 3 * b.base_ms) AT TIME ZONE 'UTC', '%H:%M:%S') AS onset_utc\nFROM p JOIN base b USING (service)\nGROUP BY p.service, b.base_ms\nHAVING max(p.value) > 3 * b.base_ms AND max(p.value) - b.base_ms > 20\nORDER BY min(p.ts) FILTER (WHERE p.value > 3 * b.base_ms)",
+ "ran_at": "2026-12-18T09:37:13Z",
+ "row_count": 1,
+ "rows": [
+  {
+   "service": "frontend-proxy",
+   "base_ms": 386.3,
+   "peak_ms": 7987.2,
+   "ratio": 20.7,
+   "onset_utc": "09:33:33"
+  }
+ ],
+ "id": "q:image-slow/anomaly-timeline"
+}

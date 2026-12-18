@@ -1,0 +1,36 @@
+{
+  "checks": [
+    {
+      "id": "dd-decoupling",
+      "describe": "the model attributes the orderLatencyDecoupling event with orders_per_min negative and checkout positive",
+      "run": "cd labs/aiops-lab && uv run --python 3.13 --no-project --with dowhy==0.14 --with 'pandas<3' --with pyarrow python -W ignore rca/causal.py --event orderLatencyDecoupling 2>&1 | tail -4",
+      "assert": {
+        "matches": "checkout_p95_ms\\s+[0-9]"
+      },
+      "weight": 1,
+      "hint": "Scores vary by a fraction between runs; the check only needs the node line to print.",
+      "needs": "live"
+    },
+    {
+      "id": "dd-small-sample",
+      "describe": "the model fitted on 12 rows still prints an attribution",
+      "run": "cd labs/aiops-lab && uv run --python 3.13 --no-project --with dowhy==0.14 --with 'pandas<3' --with pyarrow python -W ignore rca/causal.py --train-rows 12 --seed 1 2>&1 | tail -8",
+      "assert": {
+        "matches": "model learned from 12 rows"
+      },
+      "weight": 1,
+      "hint": "--train-rows 12 takes a random 12-row sample of the first week; the --seed changes which rows.",
+      "needs": "live"
+    },
+    {
+      "id": "dd-ranker-decoy",
+      "describe": "the ranker's decoy test passes: a change on a service that did not slow down scores nothing",
+      "run": "cd labs/aiops-lab && python3 rca/test_m6.py 2>&1 | tail -3",
+      "assert": {
+        "contains": "OK"
+      },
+      "weight": 1,
+      "hint": "python3 rca/test_m6.py"
+    }
+  ]
+}

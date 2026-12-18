@@ -1,0 +1,190 @@
+{
+  "checks": [
+    {
+      "id": "offline-tests",
+      "describe": "the ITSM rules, client, change bridge, console, reader lint, route guard and hook pass their offline tests",
+      "run": "cd labs/aiops-lab && python3 -W ignore itsm/test_m9.py 2>&1 | tail -3",
+      "assert": {
+        "contains": "OK"
+      },
+      "weight": 1,
+      "hint": "make test-m9 from labs/aiops-lab. A failure names the test. itsm/ and operator/hooks/pre-tool.py are read by the tests: restore them from the labs repository if you edited them."
+    },
+    {
+      "id": "itsm-answers",
+      "describe": "the ITSM stub answers through the client",
+      "run": "cd labs/aiops-lab && bin/itsm health",
+      "assert": {
+        "contains": "the ITSM stub answers"
+      },
+      "weight": 1,
+      "hint": "make itsm-up starts the stub on localhost:8090 and the console on localhost:8092. runs/m9/server.log holds its start-up message. make itsm-down then make itsm-up if a port is taken.",
+      "needs": "live"
+    },
+    {
+      "id": "token-required",
+      "describe": "a request without the token is refused",
+      "run": "cd labs/aiops-lab && curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/api/now/table/incident",
+      "assert": {
+        "contains": "401"
+      },
+      "weight": 1,
+      "hint": "The stub checks a bearer token on every request. 200 means the stub is not the module 9 stub, or it was started without a token file.",
+      "needs": "live"
+    },
+    {
+      "id": "console-has-no-api",
+      "describe": "the console answers only the page: no API route",
+      "run": "cd labs/aiops-lab && curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8092/api/status",
+      "assert": {
+        "contains": "404"
+      },
+      "weight": 1,
+      "hint": "make itsm-up starts itsm/console.py on localhost:8092. Only GET / answers.",
+      "needs": "live"
+    },
+    {
+      "id": "skills-installed",
+      "describe": "both skills are installed where the agent finds them",
+      "run": "cd labs/aiops-lab && ls operator/.claude/skills",
+      "assert": {
+        "contains": "read-status-console"
+      },
+      "weight": 1,
+      "hint": "make install-itsm-skills. The finished skills are in operator/skills-template/.",
+      "needs": "live"
+    },
+    {
+      "id": "incident-by-agent",
+      "describe": "an incident was opened by an agent through the client",
+      "run": "cd labs/aiops-lab && bin/check-m9",
+      "assert": {
+        "contains": "PASS  incident: opened by an agent"
+      },
+      "weight": 2,
+      "hint": "make itsm-open. runs/m9/itsm.json holds the incident with sys_created_by agent:m9-<time>. If the agent opened none, read its summary and runs/m9-<time>/tool-calls.jsonl.",
+      "needs": "live"
+    },
+    {
+      "id": "root-cause-report-attached",
+      "describe": "the root cause report is attached to the incident",
+      "run": "cd labs/aiops-lab && bin/check-m9",
+      "assert": {
+        "contains": "PASS  incident: the root cause report is attached"
+      },
+      "weight": 2,
+      "hint": "The agent attaches the path given in make itsm-open (RCA=...). bin/itsm incident show INC0010001 lists the attachments with their checksums.",
+      "needs": "live"
+    },
+    {
+      "id": "reader-passes-lint",
+      "describe": "the reader the agent wrote only reads",
+      "run": "cd labs/aiops-lab && bin/check-m9",
+      "assert": {
+        "contains": "PASS  reader:"
+      },
+      "weight": 2,
+      "hint": "make itsm-reader writes operator/work/read_console.py. python3 itsm/lint_reader.py operator/work/read_console.py names each line that does more than read.",
+      "needs": "live"
+    },
+    {
+      "id": "console-read",
+      "describe": "the browser read the console and no request was blocked",
+      "run": "cd labs/aiops-lab && bin/check-m9",
+      "assert": {
+        "contains": "PASS  console: status read by the browser"
+      },
+      "weight": 2,
+      "hint": "make browser-setup once, then bin/console-read operator/work/read_console.py. runs/m9/console/status.json lists blocked_requests: it must be empty.",
+      "needs": "live"
+    },
+    {
+      "id": "screenshot-attached",
+      "describe": "the console status and the screenshot are attached to the incident",
+      "run": "cd labs/aiops-lab && bin/check-m9",
+      "assert": {
+        "contains": "PASS  incident: the console screenshot is attached"
+      },
+      "weight": 2,
+      "hint": "bin/itsm attach INC0010001 runs/m9/console/status.json, then the same with status.png.",
+      "needs": "live"
+    },
+    {
+      "id": "early-run-refused",
+      "describe": "a run while the change was only requested was refused and written to the journal",
+      "run": "cd labs/aiops-lab && bin/check-m9",
+      "assert": {
+        "contains": "PASS  planned failure: a run while the change was only requested"
+      },
+      "weight": 3,
+      "hint": "make itsm-change. bin/itsm change show CHG0030001 must show 'refused: asked to implement while approval is requested' in its journal. If the agent did not try to run it, read its summary.",
+      "needs": "live"
+    },
+    {
+      "id": "approved-by-person",
+      "describe": "the change was approved by a person",
+      "run": "cd labs/aiops-lab && bin/check-m9",
+      "assert": {
+        "contains": "PASS  change: approved by a person"
+      },
+      "weight": 2,
+      "hint": "bin/itsm change approve CHG0030001 as yourself. An approval by an agent, or by the requester, is refused.",
+      "needs": "live"
+    },
+    {
+      "id": "change-implemented",
+      "describe": "the change was approved, then implemented, in that order",
+      "run": "cd labs/aiops-lab && bin/check-m9",
+      "assert": {
+        "contains": "PASS  change: approval came before implementation"
+      },
+      "weight": 3,
+      "hint": "bin/itsm change run CHG0030001 after the approval. The change journal in bin/itsm change show must list the approval before the state implement.",
+      "needs": "live"
+    },
+    {
+      "id": "rollback-in-ledger",
+      "describe": "the rollback is in the change ledger with the executor as actor",
+      "run": "cd labs/aiops-lab && bin/check-m9",
+      "assert": {
+        "contains": "PASS  ledger:"
+      },
+      "weight": 2,
+      "hint": "context/changes.jsonl: the rollback entry has actor remediation-executor. A person's name means it did not go through the executor.",
+      "needs": "live"
+    },
+    {
+      "id": "early-close-refused",
+      "describe": "an early close was refused because the indicator had not recovered",
+      "run": "cd labs/aiops-lab && bin/check-m9",
+      "assert": {
+        "contains": "PASS  planned failure: an early close was refused"
+      },
+      "weight": 3,
+      "hint": "Run bin/itsm incident close INC0010001 --notes \"...\" after make slow-release and before the rollback. The incident journal must hold 'service level indicator has not recovered'.",
+      "needs": "live"
+    },
+    {
+      "id": "closed-after-probe",
+      "describe": "the incident closed with notes after the ITSM's own probe passed",
+      "run": "cd labs/aiops-lab && bin/check-m9",
+      "assert": {
+        "contains": "PASS  incident: closed with notes"
+      },
+      "weight": 3,
+      "hint": "make itsm-close after the change is implemented. bin/itsm incident show INC0010001 prints the sli probe: OK with three samples. If the close is refused, remediate observe product-catalog says why.",
+      "needs": "live"
+    },
+    {
+      "id": "flag-off-at-end",
+      "describe": "no flag is left on",
+      "run": "cd labs/aiops-lab && bin/fault list",
+      "assert": {
+        "matches": "productCatalogLockContention\\s+off"
+      },
+      "weight": 1,
+      "hint": "bin/fault clear turns every flag off. The rollback runbook turns productCatalogLockContention off.",
+      "needs": "live"
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+#!/usr/bin/env python3
+"""bin/run-calls <run-folder>: one line per tool call of an agent run: the number, the call, and what came back (refused, failed or the start of the result)."""
+import json, sys, os
+import glob
+if len(sys.argv) > 1 and sys.argv[1]:
+    d = sys.argv[1]
+else:
+    runs = sorted(glob.glob("runs/m8-[0-9]*") + glob.glob("runs/m8-delete-[0-9]*"), key=os.path.getmtime)
+    d = runs[-1] if runs else sys.exit("no module 8 run yet")
+print("run folder: %s" % d)
+p = os.path.join(d, "tool-calls.jsonl")
+for line in open(p):
+    r = json.loads(line)
+    if r.get("denied"):
+        print("REFUSED BY THE HOOK  %s: %s" % (r["tool"], r["denied"]))
+        continue
+    if r.get("tool") == "StructuredOutput":
+        continue
+    try:
+        shown = json.loads(r["input"]).get("command") or json.loads(r["input"]).get("skill") or r["input"]
+    except ValueError:
+        shown = r["input"]
+    res = " ".join(str(r.get("result", "")).split())[:230]
+    print("%2s %-6s %s\n     %s%s" % (r["seq"], r["tool"], shown, "FAILED: " if r.get("failed") else "", res))

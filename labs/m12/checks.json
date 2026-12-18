@@ -1,0 +1,121 @@
+{
+  "checks": [
+    {
+      "id": "offline-tests",
+      "describe": "the scores, the regression check, the capstone record, the ROI figures, the pages and the capstone prompt pass their offline tests",
+      "run": "cd labs/aiops-lab && python3 -W ignore scoreboard/test_m12.py 2>&1 | tail -3",
+      "assert": {
+        "contains": "OK"
+      },
+      "weight": 1,
+      "hint": "make test-m12 from labs/aiops-lab. A failure names the test. scoreboard/, capstone/ and bin/operator are read by the tests: restore them from the labs repository if you edited them."
+    },
+    {
+      "id": "scoreboard-all-pass",
+      "describe": "the three recorded runs pass every case",
+      "run": "cd labs/aiops-lab && bin/scoreboard run --save runs/m12/checks-scoreboard.json | grep '^total'",
+      "assert": {
+        "matches": "(?s)total\\s+3/3\\s+14/14\\s+PASS"
+      },
+      "weight": 1,
+      "hint": "Part A: bin/scoreboard run. A FAIL row names the case; the recorded runs in runs/recorded/ must be unchanged."
+    },
+    {
+      "id": "edit-is-caught",
+      "describe": "the supplied candidate set is named an agent regression and the check exits non-zero",
+      "run": "cd labs/aiops-lab && bin/scoreboard check scoreboard/candidates/skill-edit --baseline runs/m12/checks-scoreboard.json --no-history; echo exit=$?",
+      "assert": {
+        "matches": "(?s)type: agent regression.*CAUGHT 1 regression.*exit=1"
+      },
+      "weight": 1,
+      "hint": "Part B: make regression-check. No CAUGHT line means the classifier of module 11 (bin/drift-classify) or security/drift/baseline.json was changed."
+    },
+    {
+      "id": "recorded-set-passes",
+      "describe": "the recorded runs match their own scoreboard",
+      "run": "cd labs/aiops-lab && bin/scoreboard check runs/recorded --baseline runs/m12/checks-scoreboard.json --no-history; echo exit=$?",
+      "assert": {
+        "matches": "(?s)type: none.*OK  results match.*exit=0"
+      },
+      "weight": 1,
+      "hint": "Part B, after the undo: bin/scoreboard check runs/recorded."
+    },
+    {
+      "id": "skill-restored",
+      "describe": "the investigation skill is the prepared one again after the lab edit",
+      "run": "cd labs/aiops-lab && diff -q data/seed/prepared/m6-investigate-root-cause.SKILL.md operator/.claude/skills/investigate-root-cause/SKILL.md && echo same",
+      "assert": {
+        "contains": "same"
+      },
+      "weight": 1,
+      "hint": "Part B: bin/install-skill investigate-root-cause --prepared puts the prepared skill back.",
+      "needs": "live"
+    },
+    {
+      "id": "capstone-record",
+      "describe": "the capstone job finished with an answer, a person approved, and the rollback was verified",
+      "run": "cd labs/aiops-lab && jq -r '[.job_state, (.approved_by | startswith(\"human:\")), (.restored != null), .itsm.approval] | join(\" \")' evals/m12-capstone.json",
+      "assert": {
+        "contains": "done true true approved"
+      },
+      "weight": 1,
+      "hint": "Part C and D: make roi writes evals/m12-capstone.json from runs/m10/jobs.jsonl, runs/m8/audit.jsonl and runs/m9/itsm.json. A state other than done means the receiver handed the run off: read runs/m10/handoff/.",
+      "needs": "live"
+    },
+    {
+      "id": "restore-after-approval",
+      "describe": "the verified rollback is after the approval and the approval after the agent run",
+      "run": "cd labs/aiops-lab && jq -r '(.diagnosed <= .approved) and (.approved <= .restored)' evals/m12-capstone.json",
+      "assert": {
+        "contains": "true"
+      },
+      "weight": 1,
+      "hint": "The order must be: the run ends, a person approves, the executor verifies. If not, the approval was recorded by something other than your bin/itsm change approve.",
+      "needs": "live"
+    },
+    {
+      "id": "probe-ok",
+      "describe": "product-catalog's probe is OK after the rollback",
+      "run": "cd labs/aiops-lab && bin/remediate observe product-catalog",
+      "assert": {
+        "absent": "NOT OK"
+      },
+      "weight": 1,
+      "hint": "Part C: the executor rolls back after bin/itsm change run. If the probe is still NOT OK, read the executor's last lines and runs/m8/audit.jsonl.",
+      "needs": "live"
+    },
+    {
+      "id": "roi-page",
+      "describe": "the ROI page lists every cost and the assumptions",
+      "run": "cd labs/aiops-lab && grep -c -e 'Every cost counted' -e 'Assumptions you can change' reports/roi.html",
+      "assert": {
+        "contains": "2"
+      },
+      "weight": 1,
+      "hint": "Part D: make roi writes reports/roi.html.",
+      "needs": "live"
+    },
+    {
+      "id": "incident-view",
+      "describe": "the incident view has the postmortem section and no script",
+      "run": "cd labs/aiops-lab && grep -c 'Postmortem draft' reports/incident.html; grep -ci '<script' reports/incident.html; true",
+      "assert": {
+        "matches": "(?s)^\\s*1\\s+0\\s*$"
+      },
+      "weight": 1,
+      "hint": "Part D: make incident-view writes reports/incident.html from evals/m12-capstone.json.",
+      "needs": "live"
+    },
+    {
+      "id": "check-m12",
+      "describe": "every line of the module check passes",
+      "run": "cd labs/aiops-lab && bin/check-m12",
+      "assert": {
+        "absent": "FAIL"
+      },
+      "weight": 1,
+      "hint": "Part D: make check-m12 prints PASS or FAIL per line; each FAIL names the command that makes it pass.",
+      "needs": "live"
+    }
+  ]
+}

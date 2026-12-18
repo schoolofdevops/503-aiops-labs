@@ -1,0 +1,164 @@
+#!/usr/bin/env python3
+"""bin/evidence: open the evidence behind a root cause report, and check a claim against its source (module 6).
+
+  evidence open <ref>                          print the record a reference points to
+  evidence report [run-folder]                 the latest report, claim by claim, with the check of each reference
+  evidence claim <n> [run-folder]              claim n, the record it cites, and whether its quote is in that record
+  evidence challenge <n> supported|not-supported "<why>" [run-folder]   record your decision on claim n in evals/m6-challenges.json
+  evidence verify <answer.json>                one PASS or FAIL line per claim (used by make check-m6); exit 1 on any FAIL
+
+A reference is one of: q:<export>/<name> (a saved query result), rank:<export> (the ranker's table), chg-... (a change in the
+ledger), pm-... (a past incident), inc-... (an incident the correlator made), fnd-... (a detector finding). A claim holds up when its
+reference opens AND its quote, a few words copied from the record, is found in it. Without a run folder the newest runs/m6-<time>/ is used.
+Only reads (and writes evals/m6-challenges.json for challenge). Standard library only."""
+import glob
+import json
+import os
+import sys
+import time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "rca"))
+import lib  # noqa: E402
+
+
+def jl(path):
+    return [json.loads(l) for l in open(path) if l.strip()] if os.path.exists(path) else []
+
+
+def resolve(ref, run=None):
+    """(record, text) for a reference, or (None, None). text is what a quote is compared with."""
+    fn = lib.filename(ref)
+    dirs = [os.path.join(ROOT, r, "evidence") for r in (run, os.environ.get("OPERATOR_RUN_DIR"), os.environ.get("EVIDENCE_RUN")) if r]   # the run's own evidence first
+    for d in dirs + [os.path.join(ROOT, "runs", "m6", "evidence")]:
+        p = os.path.join(d, fn)
+        if os.path.exists(p):
+            rec = json.load(open(p))
+            rows = rec.get("rows") or rec.get("candidates") or []
+            # compare with the record as saved AND as printed by show_record, so a row the reader sees is in the record
+            return rec, "\n".join([json.dumps(rec), lib.table([{k: v for k, v in r.items() if not isinstance(v, (dict, list))} for r in rows]), render(rec)])
+    rec = None
+    if ref.startswith("chg-"):
+        rec = next((c for c in jl(os.path.join(ROOT, "context", "changes.jsonl")) if c["id"] == ref), None)
+    elif ref.startswith("pm-"):
+        p = os.path.join(ROOT, "context", "history", ref + ".md")
+        rec = {"id": ref, "text": open(p).read()} if os.path.exists(p) and "/" not in ref else None
+    elif ref.startswith("inc-"):
+        doc = json.load(open(os.path.join(ROOT, "runs", "m5", "incidents.json"))) if os.path.exists(os.path.join(ROOT, "runs", "m5", "incidents.json")) else {"incidents": []}
+        rec = next((i for i in doc["incidents"] if i["id"] == ref), None)
+    elif ref.startswith("fnd-"):
+        p = os.path.join(ROOT, "runs", "findings", ref + ".json")
+        rec = json.load(open(p)) if os.path.exists(p) and "/" not in ref else None
+    return (rec, json.dumps(rec)) if rec else (None, None)
+
+
+def check(claim, run):
+    rec, text = resolve(claim.get("evidence_id", ""), run)
+    if rec is None:
+        return False, "the reference %s does not open" % claim.get("evidence_id")
+    quote = lib.norm(claim.get("quote", ""))
+    if not quote:
+        return False, "no quote: the claim does not say which words of the record support it"
+    if quote not in lib.norm(text):
+        return False, "opens, but the quote %r is not in the record" % claim.get("quote")
+    return True, "opens, and the quote is in the record"
+
+
+def latest_run():
+    runs = [d for d in sorted(glob.glob(os.path.join(ROOT, "runs", "m6-[0-9]*")), reverse=True) if os.path.exists(os.path.join(d, "answer.json"))]
+    return runs[0] if runs else None
+
+
+def run_args(args):
+    """(run folder, remaining args): a folder given last wins, else the newest live run"""
+    if args and os.path.isdir(args[-1]):
+        return os.path.abspath(args[-1]), args[:-1]
+    return latest_run(), args
+
+
+def answer_of(run):
+    if not run or not os.path.exists(os.path.join(run, "answer.json")):
+        sys.exit("evidence: no m6 run with an answer.json yet. Run make investigate first, or name a folder such as runs/recorded/m6-bad-deploy")
+    return json.load(open(os.path.join(run, "answer.json")))
+
+
+def render(rec):
+    """the table a person sees for a saved record (bin/evidence open, claim): the one place that decides the printed layout"""
+    if rec.get("kind") == "query":
+        return lib.table(rec["rows"])
+    if rec.get("kind") == "record" and "candidates" in rec:
+        return lib.table([{"service": c["service"], "ratio": c["ratio"], "onset_utc": c["onset_utc"], "origin": c["origin"], "score": c["score"], "why": "; ".join(c["why"])} for c in rec["candidates"]])
+    return ""
+
+
+def show_record(ref, run):
+    rec, _ = resolve(ref, run)
+    if rec is None:
+        print("does not open: %s" % ref)
+        return
+    if rec.get("kind") == "query":
+        print("%s   export %s, ran %s, %d rows\n\nquery:\n  %s\n\n%s" % (ref, rec["export"], rec["ran_at"], rec["row_count"], " ".join(rec["query"].split()), render(rec)))
+    elif rec.get("kind") == "record" and "candidates" in rec:
+        print("%s   export %s\n\n%s" % (ref, rec["export"], render(rec)))
+    elif "text" in rec:
+        print(rec["text"])
+    else:
+        print(json.dumps(rec, indent=2))
+
+
+def main(args):
+    cmd, rest = (args[0], args[1:]) if args else ("", [])
+    if cmd == "open" and len(rest) == 1:
+        return show_record(rest[0], None)
+    if cmd == "report":
+        run, _ = run_args(rest)
+        a = answer_of(run)
+        print("%s   verdict: %s   %s tool calls, $%s" % (os.path.relpath(run, ROOT), a["verdict"], len([1 for _ in open(os.path.join(run, "tool-calls.jsonl"))]) if os.path.exists(os.path.join(run, "tool-calls.jsonl")) else "?", a.get("cost_usd", "?")))
+        rc = a.get("root_cause")
+        print("root cause: %s" % ("%s, mechanism %s%s" % (rc["service"], rc["mechanism"], (", change " + rc["change_id"]) if rc.get("change_id") else "") if rc else "none named"))
+        print("summary: %s\n\nclaims:" % a["summary"])
+        for i, c in enumerate(a.get("claims", []), 1):
+            ok, why = check(c, run)
+            print("  %d. %s\n     evidence %s, quote %r: %s" % (i, c["text"], c["evidence_id"], c.get("quote", ""), why))
+        print("\nsimilar incidents:%s" % ("" if a.get("similar_incidents") else " none (the list is empty)"))
+        for s in a.get("similar_incidents", []):
+            print("  %s applies: %s. %s" % (s["id"], "yes" if s["applies"] else "no", s["reason"]))
+        if a.get("handover"):
+            print("\nwhat would settle it: %s" % a["handover"])
+        return
+    if cmd in ("claim", "challenge") and rest and rest[0].isdigit():
+        n, (run, tail) = int(rest[0]), run_args(rest[1:])
+        a = answer_of(run)
+        claims = a.get("claims", [])
+        if not 1 <= n <= len(claims):
+            sys.exit("evidence: the report has %d claim(s)" % len(claims))
+        c = claims[n - 1]
+        ok, why = check(c, run)
+        if cmd == "claim":
+            print("claim %d: %s\nquote: %r\n" % (n, c["text"], c.get("quote", "")))
+            show_record(c["evidence_id"], run)
+            print("\nthe agent's quote: %s" % why)
+            return
+        if len(tail) != 2 or tail[0] not in ("supported", "not-supported"):
+            sys.exit('usage: evidence challenge <n> supported|not-supported "<why>" [run-folder]')
+        path = os.path.join(ROOT, "evals", "m6-challenges.json")
+        doc = json.load(open(path)) if os.path.exists(path) else {"challenges": []}
+        doc["challenges"].append({"run": os.path.basename(run), "claim": n, "evidence_id": c["evidence_id"], "quote_found": ok, "decision": tail[0],
+                                  "why": tail[1], "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        json.dump(doc, open(path, "w"), indent=1)
+        print("recorded in evals/m6-challenges.json: claim %d of %s %s (quote check: %s)" % (n, os.path.basename(run), tail[0], "found" if ok else "not found"))
+        return
+    if cmd == "verify" and len(rest) == 1:
+        a, bad = json.load(open(rest[0])), 0
+        for i, c in enumerate(a.get("claims", []), 1):
+            ok, why = check(c, os.path.dirname(os.path.abspath(rest[0])))
+            bad += not ok
+            print("%s  claim %d, %s: %s" % ("PASS" if ok else "FAIL", i, c.get("evidence_id"), why))
+        if not a.get("claims"):
+            print("no claims in the report")
+        sys.exit(1 if bad else 0)
+    sys.exit(__doc__.split("\n\n")[0].replace("bin/evidence: ", "usage: ").splitlines()[0] + "\nsee the top of bin/evidence")
+
+
+main(sys.argv[1:])

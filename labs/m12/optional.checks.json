@@ -1,0 +1,35 @@
+{
+  "checks": [
+    {
+      "id": "ci-file-valid",
+      "describe": "the supplied CI workflow is valid YAML with the regression step",
+      "run": "cd labs/aiops-lab && yq '.jobs.regression-check.steps[-1].run' scoreboard/ci/scoreboard.yml",
+      "assert": {
+        "contains": "regression-check"
+      },
+      "weight": 1,
+      "hint": "Optional CI section: scoreboard/ci/scoreboard.yml is supplied; restore it from the labs repository."
+    },
+    {
+      "id": "decline-case-read",
+      "describe": "the recorded decline case holds no root cause and a handover",
+      "run": "cd labs/aiops-lab && jq -r '[.verdict, (.root_cause == null), (.handover | length > 0)] | join(\" \")' runs/recorded/m6-image-slow/answer.json",
+      "assert": {
+        "contains": "not_enough_evidence true true"
+      },
+      "weight": 1,
+      "hint": "Optional: the decline case of module 6, runs/recorded/m6-image-slow/answer.json."
+    },
+    {
+      "id": "own-edit-scored",
+      "describe": "your own three runs were scored and a result was printed",
+      "run": "cd labs/aiops-lab && bin/scoreboard check runs/m12/live --baseline runs/m12/checks-scoreboard.json --no-history; echo done",
+      "assert": {
+        "contains": "done"
+      },
+      "weight": 0,
+      "hint": "Optional: copy your three runs to runs/m12/live/ under the names in scoreboard/cases.json.",
+      "needs": "live"
+    }
+  ]
+}

@@ -16,13 +16,14 @@ case "${1:-}" in
     svc=$2 kind=$3 summary=$4; shift 4; [ "${1:-}" = "--" ] && shift
     case "$kind" in deploy|config|rollback) ;; *) echo "kind must be deploy, config or rollback" >&2; exit 2 ;; esac
     before=$(rev "$svc") || { echo "no deployment $svc in namespace $NS" >&2; exit 1; }
+    started=$(date -u +%s)   # the entry carries the time the change started, not the time its rollout finished
     "$@" || { echo "the command failed: nothing recorded" >&2; exit 1; }
-    kubectl rollout status deployment/"$svc" -n "$NS" --timeout=3m || echo "note: the rollout did not finish in 3 minutes; recording it anyway" >&2
+    kubectl rollout status deployment/"$svc" -n "$NS" --timeout="${ROLLOUT_TIMEOUT:-3m}" || echo "note: the rollout did not finish in ${ROLLOUT_TIMEOUT:-3m}; recording it anyway" >&2
     after=$(rev "$svc")
     [ "$before" != "$after" ] || echo "note: the revision did not change, so this change started no rollout" >&2
     mkdir -p context
-    ts=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-    jq -nc --arg id "chg-$(date -u +%Y%m%dT%H%M%SZ)-$svc" --arg ts "$ts" --arg svc "$svc" --arg kind "$kind" --arg summary "$summary" \
+    ts=$(date -u -r "$started" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d "@$started" +%Y-%m-%dT%H:%M:%SZ)
+    jq -nc --arg id "chg-$(date -u -r "$started" +%Y%m%dT%H%M%SZ 2>/dev/null || date -u -d "@$started" +%Y%m%dT%H%M%SZ)-$svc" --arg ts "$ts" --arg svc "$svc" --arg kind "$kind" --arg summary "$summary" \
       --arg cmd "$*" --arg before "$before" --arg after "$after" --arg actor "${USER:-unknown}" \
       '{id:$id, ts:$ts, service:$svc, kind:$kind, summary:$summary, command:$cmd, last_good_revision:$before, new_revision:$after, actor:$actor}
        | if .kind == "rollback" then del(.last_good_revision) | .rolled_back_from = $before else . end' >> "$LEDGER"

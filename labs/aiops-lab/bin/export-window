@@ -3,6 +3,7 @@
   make export-window                      the last 15 minutes
   make export-window MINUTES=30           the last 30 minutes
   make export-window START=2026-12-17T10:00:00Z END=2026-12-17T10:20:00Z NAME=cart-incident
+  make export-window MINUTES=8 NAME=bad-deploy LATENCY=1   (module 6) adds p95_ms, the 95th percentile of span time per service, in ms
 Needs the Grafana port-forward (make grafana) and the duckdb command. Every log line passes through the redaction filter
 (govern/redaction.json) before it is written, so the files hold no secret that the filter knows. Standard library only."""
 import json, os, subprocess, sys, time, urllib.parse, urllib.request, base64
@@ -41,18 +42,30 @@ QUERIES = {
     "calls_per_s": 'sum by (service) (rate(traces_spanmetrics_calls_total[1m]))',
     "errors_per_s": 'sum by (service) (rate(traces_spanmetrics_calls_total{status_code="STATUS_CODE_ERROR"}[1m]))',
 }
+if os.environ.get("LATENCY") == "1":   # module 6: add the 95th percentile of span time, in ms, per service
+    # Server and client spans: several shop services (checkout among them) record only client spans for their work.
+    # The span metrics are in seconds; 2-minute rate windows keep a burst of slow requests from vanishing between steps.
+    QUERIES["p95_ms"] = '1000 * histogram_quantile(0.95, sum by (service, le) (rate(traces_spanmetrics_latency_bucket{span_kind=~"SPAN_KIND_SERVER|SPAN_KIND_CLIENT"}[2m])))'
 n_metric = 0
 with open(os.path.join(out, "metrics.ndjson"), "w") as f:
     for metric, q in QUERIES.items():
         r = get("prometheus", "api/v1/query_range", query=q, start=start, end=end, step=15)
         for s in r["data"]["result"]:
             for t, v in s["values"]:
+                if metric == "p95_ms" and (v in ("NaN", "+Inf", "-Inf")):   # no requests in that minute: leave the point out
+                    continue
                 f.write(json.dumps({"ts": datetime.fromtimestamp(t, timezone.utc).isoformat(), "metric": metric,
                                     "service": s["metric"].get("service", ""), "value": float(v)}) + "\n"); n_metric += 1
 
 # logs: up to 5000 lines, redacted before they are written
 n_log = 0
-r = get("loki", "loki/api/v1/query_range", query='{service_name=~".+"}', start=start * 10**9, end=end * 10**9, limit=5000, direction="forward")
+r = {"data": {"result": []}}
+for limit in (5000, 1500):   # a noisy window can pass Loki's 4 MB reply limit, and a busy machine can time out: take fewer lines, then none
+    try:
+        r = get("loki", "loki/api/v1/query_range", query='{service_name=~".+"}', start=start * 10**9, end=end * 10**9, limit=limit, direction="forward")
+        break
+    except (urllib.error.URLError, TimeoutError) as e:
+        print("note: logs, %d lines: %s" % (limit, getattr(e, "code", None) or e))
 with open(os.path.join(out, "logs.ndjson"), "w") as f:
     for s in r["data"]["result"]:
         for t, line in s["values"]:

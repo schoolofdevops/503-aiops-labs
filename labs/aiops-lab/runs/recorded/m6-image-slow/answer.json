@@ -1,0 +1,109 @@
+{
+  "verdict": "not_enough_evidence",
+  "service": "frontend-proxy",
+  "value": 9,
+  "summary": "Users saw frontend-proxy p95 latency rise 9.0 times, from 508 ms to 4588.8 ms, starting at 12:04:55 UTC, with zero errors. The slowdown starts at frontend-proxy: frontend peaked at about 586 ms and image-provider stayed flat at 1.9 ms. No change was recorded before the onset, there is no error text, and the one similar past incident (a third-party CDN) cannot apply, so there is no mechanism and no root cause is named. I did not check proxy logs, traces or the Kubernetes events, and the topology snapshot is 1054 minutes old.",
+  "evidence": [
+    {
+      "id": "rank:image-slow",
+      "kind": "query",
+      "query": "rank candidates",
+      "finding": "Only frontend-proxy slowed past 3x baseline: p95 508.0 -> 4588.8 ms, ratio 9.0, onset 12:04:55, origin yes, score 4; no service it calls got slower first."
+    },
+    {
+      "id": "q:image-slow/change-before-onset",
+      "kind": "query",
+      "query": "notebook run change-before-onset",
+      "finding": "0 rows: no recorded change to frontend-proxy in the 30 minutes before its onset."
+    },
+    {
+      "id": "q:image-slow/adhoc-1f0bf2e7",
+      "kind": "query",
+      "query": "notebook sql \"SELECT service, metric, count(*) AS n, min(value) AS lo, max(value) AS hi FROM metrics GROUP BY service, metric ORDER BY service, metric\"",
+      "finding": "frontend-proxy p95 max 4588.8 ms with errors_per_s 0.0; frontend p95 max 586 ms; image-provider p95 flat at 1.9 ms."
+    },
+    {
+      "id": "q:image-slow/anomaly-timeline",
+      "kind": "query",
+      "query": "notebook run anomaly-timeline",
+      "finding": "One anomaly: frontend-proxy base 508.0 ms, peak 4588.8 ms, onset 12:04:55."
+    },
+    {
+      "id": "ctx-frontend-proxy",
+      "kind": "state",
+      "query": "ctx depends frontend-proxy; ctx calls frontend-proxy; ctx changes 90 frontend-proxy; ctx owner frontend-proxy",
+      "finding": "Callee: frontend (28 req, 0 failed); caller: user. 0 changes in 90 min. Owner platform-team, last_verified 2026-11-02, not stale. Topology age 1054 min."
+    },
+    {
+      "id": "pm-2025-11-20-image-cdn",
+      "kind": "record",
+      "query": "postmortems search frontend-proxy image latency; postmortems show pm-2025-11-20-image-cdn",
+      "finding": "Past slow-image incident caused by a third-party CDN throttle; no CDN is in the path today."
+    }
+  ],
+  "claims": [
+    {
+      "text": "frontend-proxy is the only service that slowed past 3 times its baseline, and none of the services it calls slowed first.",
+      "evidence_id": "rank:image-slow",
+      "quote": "no service it calls got slower first"
+    },
+    {
+      "text": "frontend-proxy p95 peaked at about 4589 ms with no errors.",
+      "evidence_id": "q:image-slow/adhoc-1f0bf2e7",
+      "quote": "4588.799999999994"
+    },
+    {
+      "text": "image-provider latency stayed flat at about 1.9 ms during the window, so the images themselves are not slow at the source.",
+      "evidence_id": "q:image-slow/adhoc-1f0bf2e7",
+      "quote": "1.9000000000000001"
+    },
+    {
+      "text": "No change to a slowed service was recorded in the 30 minutes before the onset.",
+      "evidence_id": "q:image-slow/change-before-onset",
+      "quote": "(no rows)"
+    }
+  ],
+  "dependencies": [
+    {
+      "service": "frontend",
+      "relation": "callee",
+      "requests": 28
+    },
+    {
+      "service": "user",
+      "relation": "caller",
+      "requests": 28
+    }
+  ],
+  "owners": [
+    {
+      "service": "frontend-proxy",
+      "owner": "platform-team",
+      "last_verified": "2026-11-02",
+      "stale": false,
+      "note": "active owner, source: quarterly ownership review, 46 days old, tier-1"
+    }
+  ],
+  "recent_changes": [],
+  "similar_incidents": [
+    {
+      "id": "pm-2025-11-20-image-cdn",
+      "applies": false,
+      "reason": "Similar symptom ('images loaded, slowly'), but the cause was a third-party CDN, and the postmortem says 'no CDN is in the path today'. The service (frontend) is also different."
+    }
+  ],
+  "handover": "platform-team (frontend-proxy owner). To settle it: frontend-proxy access logs or traces per route around 12:04:55 UTC, Kubernetes events (restarts, resource pressure) for its pod, and a fresh service graph showing if it calls image-provider directly.",
+  "schema": "answer/v1",
+  "run": {
+    "id": "m6-20261218-174323",
+    "mode": "live",
+    "agent": "claude"
+  },
+  "tokens": {
+    "input": 265091,
+    "output": 5901
+  },
+  "cost_usd": 0.2739,
+  "duration_s": 57,
+  "turns": 23
+}

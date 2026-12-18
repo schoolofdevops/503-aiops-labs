@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# make check-m10: read-only. Reads runs/m10/jobs.jsonl (the receiver's own log), runs/m9/itsm.json (the ITSM's own file), runs/m10-*/ (agent runs),
+# dist/ (the built plugin) and runs/m10/profile (the clean profile). It needs no cluster and no network, never trips a fault and never calls a model.
+cd "$(dirname "$0")/.."
+bad=0
+ok()   { echo "PASS  $1"; }
+fail() { echo "FAIL  $1"; bad=1; }
+J=runs/m10/jobs.jsonl; D=runs/m9/itsm.json
+jq_j() { [ -f $J ] && jq -e -s "$1" $J >/dev/null 2>&1; }
+jq_d() { [ -f $D ] && jq -e "$1" $D >/dev/null 2>&1; }
+
+jq_j 'map(select(.event=="queued")) | length >= 1' && ok "trigger: an alert webhook was queued as a job, nobody typed a prompt" || fail "trigger: no queued job in $J (make headless-up, make headless-alertmanager, make slow-release, make alert-probe)"
+jq_j 'map(select(.event=="finished" and .state=="done")) | length >= 1' && ok "run: a job finished with a valid answer in the required format" || fail "run: no finished job with state done"
+jq_d '.tables.incident | map(select(.sys_created_by | startswith("agent:m10-"))) | length >= 1' && ok "ITSM: an incident was opened by a headless run (agent:m10-...)" || fail "ITSM: no incident created by a run named m10-... (make catch-up-m10 starts the ITSM)"
+jq_d '.tables.change_request | map(select(.state != "implemented" and (.approved_by // null) == null)) | length >= 1' && ok "ITSM: a change request exists and nobody has approved it (the agent cannot)" || fail "ITSM: no unapproved change request"
+jq_j 'map(select(.event=="duplicate")) | length >= 1' && ok "dedup: the same webhook was dropped as a duplicate and no second run started" || fail "dedup: no duplicate in $J (make replay-webhook)"
+jq_j '[.[] | select(.event=="queued")] | map(.job) | unique | length as $q | ([.[] | select(.event=="started")] | map(.job) | unique | length) <= $q' && ok "dedup: no job started that was not queued" || fail "dedup: more starts than queued jobs"
+jq_j 'map(select(.event=="finished" and .state=="handed-off")) | length >= 1' && ok "limit: a run that hit its limit was handed off, not retried" || fail "limit: no handed-off job (restart the receiver with TIMEOUT_S=5, replay a webhook with make headless-forget first)"
+ls runs/m10/handoff/*.md >/dev/null 2>&1 && ok "hand-off: the hand-off note is written" || fail "hand-off: no file in runs/m10/handoff/"
+jq_d '.tables.incident | map(select(.short_description | startswith("agent did not complete"))) | length >= 1' && ok "hand-off: an incident says 'agent did not complete'" || fail "hand-off: no incident starting 'agent did not complete'"
+[ -f dist/aiops-operator/.claude-plugin/plugin.json ] && jq -e '.name=="aiops-operator" and (.version|length>0)' dist/aiops-operator/.claude-plugin/plugin.json >/dev/null 2>&1 && ok "plugin: built, named and versioned ($(jq -r .version dist/aiops-operator/.claude-plugin/plugin.json))" || fail "plugin: no dist/aiops-operator (make plugin)"
+[ "$(ls dist/aiops-operator/skills 2>/dev/null | wc -l | tr -d ' ')" -ge 9 ] && [ -f dist/aiops-operator/agents/triage.md ] && [ -f dist/aiops-operator/hooks/hooks.json ] && ok "plugin: skills, subagents and hooks are in the one bundle" || fail "plugin: skills, agents or hooks missing from dist/aiops-operator"
+[ -f runs/m10/profile/plugins/installed_plugins.json ] && jq -e '.plugins | keys | any(test("aiops-operator@aiops-team"))' runs/m10/profile/plugins/installed_plugins.json >/dev/null 2>&1 && ok "install: the plugin is installed in a clean profile" || fail "install: not in runs/m10/profile (make plugin-install)"
+if [ -f evals/m10-subagents.json ] || [ -f data/seed/prepared/m10-subagents.json ]; then ok "comparison: a table of one agent against two subagents exists"; else fail "comparison: neither evals/m10-subagents.json nor the prepared file exists"; fi
+exit $bad

@@ -1,0 +1,137 @@
+{
+  "checks": [
+    {
+      "id": "offline-tests",
+      "describe": "the ranker, notebook, evidence check, history search, hook and schema pass their offline tests",
+      "run": "cd labs/aiops-lab && python3 rca/test_m6.py 2>&1 | tail -3",
+      "assert": {
+        "contains": "OK"
+      },
+      "weight": 1,
+      "hint": "python3 rca/test_m6.py from labs/aiops-lab. A failure names the test. It needs the duckdb command and builds its own fixtures in a temporary folder."
+    },
+    {
+      "id": "export-has-latency",
+      "describe": "the bad-deploy export holds p95_ms points",
+      "run": "cd labs/aiops-lab && bin/check-m6",
+      "assert": {
+        "contains": "PASS  export bad-deploy holds p95_ms points"
+      },
+      "weight": 2,
+      "hint": "make export-window MINUTES=6 NAME=bad-deploy LATENCY=1, two minutes after make slow-release, with make load running. No LATENCY=1 means no p95_ms series. duckdb must be on the PATH.",
+      "needs": "live"
+    },
+    {
+      "id": "ranker-product-catalog-first",
+      "describe": "the ranker puts product-catalog first, with the recorded deploy before its onset",
+      "run": "cd labs/aiops-lab && bin/check-m6",
+      "assert": {
+        "contains": "PASS  ranker: product-catalog first"
+      },
+      "weight": 3,
+      "hint": "make rank with data/exports/latest pointing at bad-deploy (make export-window re-points it). runs/m6/evidence/rank.bad-deploy.json holds the table. If another service leads, read the 'why' lines: a deploy recorded more than 30 minutes before the onset scores nothing.",
+      "needs": "live"
+    },
+    {
+      "id": "notebook-three-queries",
+      "describe": "the three saved queries ran on bad-deploy and the join places the product-catalog deploy before the onset",
+      "run": "cd labs/aiops-lab && bin/check-m6",
+      "assert": {
+        "contains": "PASS  notebook: the three saved queries ran on bad-deploy"
+      },
+      "weight": 3,
+      "hint": "bin/notebook run anomaly-timeline, change-before-onset and similar-past-incidents. The files are in runs/m6/evidence/. An empty change-before-onset means the deploy is not within 30 minutes before the onset: check context/changes.jsonl.",
+      "needs": "live"
+    },
+    {
+      "id": "skills-installed",
+      "describe": "investigate-root-cause has a Cite or decline section with rules, and find-similar-incidents is installed",
+      "run": "cd labs/aiops-lab && bin/check-m6",
+      "assert": {
+        "contains": "PASS  skill installed: investigate-root-cause"
+      },
+      "weight": 2,
+      "hint": "make install-rca-skills. Your section needs at least 3 bullets under '## Cite or decline' and the word not_enough_evidence (the supplied version is data/seed/prepared/m6-investigate-root-cause.SKILL.md)."
+    },
+    {
+      "id": "bad-deploy-report",
+      "describe": "the agent named product-catalog, mechanism deploy, with a recorded change id",
+      "run": "cd labs/aiops-lab && bin/check-m6",
+      "assert": {
+        "contains": "PASS  bad deploy: root cause product-catalog, mechanism deploy"
+      },
+      "weight": 3,
+      "hint": "make investigate WINDOW=bad-deploy, then bin/evidence report. runs/m6-<time>/answer.json holds the report; with no model, runs/recorded/m6-bad-deploy is used."
+    },
+    {
+      "id": "change-resolves",
+      "describe": "the change id in the report is in the ledger",
+      "run": "cd labs/aiops-lab && bin/check-m6",
+      "assert": {
+        "contains": "PASS  the change id resolves in the ledger"
+      },
+      "weight": 2,
+      "hint": "The report's root_cause.change_id must be an id in context/changes.jsonl. bin/evidence open <id> shows it."
+    },
+    {
+      "id": "claims-open",
+      "describe": "every claim has a reference that opens and a quote found in it",
+      "run": "cd labs/aiops-lab && bin/check-m6",
+      "assert": {
+        "contains": "PASS  every claim has a reference that opens and a quote found in it"
+      },
+      "weight": 3,
+      "hint": "bin/evidence verify runs/m6-<time>/answer.json prints one line per claim. A reference that does not open, or a quote that is not in the record, fails the claim."
+    },
+    {
+      "id": "similar-incidents-present",
+      "describe": "similar_incidents is filled or explicitly empty",
+      "run": "cd labs/aiops-lab && bin/check-m6",
+      "assert": {
+        "contains": "PASS  similar_incidents is filled or explicitly empty"
+      },
+      "weight": 1,
+      "hint": "The report must have the key similar_incidents, even when it is an empty list. The find-similar-incidents skill says so."
+    },
+    {
+      "id": "challenge-recorded",
+      "describe": "your challenge of one claim is recorded",
+      "run": "cd labs/aiops-lab && bin/check-m6",
+      "assert": {
+        "contains": "PASS  your challenge is recorded"
+      },
+      "weight": 2,
+      "hint": "bin/evidence challenge <n> supported|not-supported \"why\". The file is evals/m6-challenges.json."
+    },
+    {
+      "id": "image-decline",
+      "describe": "with your Cite or decline section the agent declined on imageSlowLoad",
+      "run": "cd labs/aiops-lab && bin/check-m6",
+      "assert": {
+        "contains": "PASS  imageSlowLoad: the agent declined"
+      },
+      "weight": 3,
+      "hint": "make investigate WINDOW=image-slow after make install-rca-skills. If it still names a service, read the section you wrote: it must say that a service without a mechanism is not_enough_evidence."
+    },
+    {
+      "id": "payment-march",
+      "describe": "the agent found the March postmortem on the replayed payment incident and judged that it applies",
+      "run": "cd labs/aiops-lab && bin/check-m6",
+      "assert": {
+        "contains": "PASS  paymentUnreachable: the agent found the March postmortem"
+      },
+      "weight": 3,
+      "hint": "make investigate-incident INCIDENT=inc-1 needs runs/m5/incidents.json (make catch-up-m6 rebuilds it). bin/evidence report shows similar_incidents."
+    },
+    {
+      "id": "payment-claims",
+      "describe": "the claims of the payment report open and their quotes are found",
+      "run": "cd labs/aiops-lab && bin/check-m6",
+      "assert": {
+        "contains": "PASS  payment incident: every claim opens and its quote is found"
+      },
+      "weight": 2,
+      "hint": "bin/evidence verify runs/m6-<time>/answer.json for the payment run. A pm- reference opens context/history/<id>.md."
+    }
+  ]
+}

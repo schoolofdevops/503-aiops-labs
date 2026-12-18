@@ -1,0 +1,22 @@
+{
+  "checks": [
+    {
+      "id": "jobs-log-has-finished-events",
+      "describe": "the receiver's own log holds at least one finished job with a state, which is the data a service would export",
+      "run": "cd labs/aiops-lab && jq -s 'map(select(.event==\"finished\")) | length' runs/m10/jobs.jsonl",
+      "assert": {"matches": "^[1-9][0-9]*$"},
+      "weight": 1,
+      "hint": "runs/m10/jobs.jsonl is written by headless/receiver.py. It is empty until a job finished: run the core lab Part B first.",
+      "needs": "live"
+    },
+    {
+      "id": "agent-result-has-cost-field",
+      "describe": "a finished run folder holds a result with a cost field the wrapper reads",
+      "run": "cd labs/aiops-lab && jq -r 'has(\"total_cost_usd\")' $(ls -d runs/m10-2* | head -1)/agent-result.json",
+      "assert": {"contains": "true"},
+      "weight": 1,
+      "hint": "Run folders are runs/m10-<time>/. A run that ended before the agent printed a result has no such field: use a run whose job state is done.",
+      "needs": "live"
+    }
+  ]
+}

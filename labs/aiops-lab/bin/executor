@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# bin/executor run <request-id>: run one approved request with the executor's own identity (remediation/executor.kubeconfig), verify it, and stop and escalate on failure.
+exec python3 "$(dirname "$0")/../remediation/gate.py" executor "$@"

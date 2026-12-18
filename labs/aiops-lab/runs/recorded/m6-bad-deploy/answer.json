@@ -1,0 +1,137 @@
+{
+  "verdict": "answered",
+  "summary": "Users saw checkout, frontend and frontend-proxy p95 rise to about 15-16 s from 11:12 UTC. The cause is in product-catalog: release 1.31 (chg-20261218T111044Z-product-catalog) was deployed 93 s before its p95 rose 86x, nothing it calls slowed first, and a rollback to the last good revision followed at 11:15:10. I did not explain the smaller, earlier slowdown of flagd and cart at 11:10:02, which began before the deploy. The topology I used was 1052 minutes old.",
+  "service": "product-catalog",
+  "value": 86.2,
+  "root_cause": {
+    "service": "product-catalog",
+    "mechanism": "deploy",
+    "change_id": "chg-20261218T111044Z-product-catalog"
+  },
+  "claims": [
+    {
+      "text": "product-catalog had the largest slowdown in the export (p95 ratio 86.2) and is an origin: nothing it calls got slower first.",
+      "evidence_id": "rank:bad-deploy",
+      "quote": "no service it calls got slower first; callers also slower: checkout, frontend"
+    },
+    {
+      "text": "A product-catalog deploy (release 1.31, revision 18 to 19) was recorded at 11:10:44, 93 s before the product-catalog onset at 11:12:17.",
+      "evidence_id": "q:bad-deploy/change-before-onset",
+      "quote": "11:10:44     11:12:17   93.0"
+    },
+    {
+      "text": "The change ledger records the deploy and gives revision 18 as the last good revision.",
+      "evidence_id": "chg-20261218T111044Z-product-catalog",
+      "quote": "\"last_good_revision\": \"18\""
+    },
+    {
+      "text": "checkout, frontend and frontend-proxy slowed after product-catalog or with it, and wait on it directly or through another service.",
+      "evidence_id": "rank:bad-deploy",
+      "quote": "waits on cart, flagd, product-catalog, which got slower no later than it did"
+    },
+    {
+      "text": "flagd and cart slowed at 11:10:02, before the deploy, so the deploy does not explain that smaller slowdown.",
+      "evidence_id": "q:bad-deploy/anomaly-timeline",
+      "quote": "flagd            16.6     183.5    11.0   11:10:02"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "rank:bad-deploy",
+      "kind": "query",
+      "query": "rank candidates",
+      "finding": "product-catalog had the top score, 9 (p95 190.2 -> 16384.0 ms, ratio 86.2, origin, deploy 93 s before onset). flagd was second with 6 (ratio 11.0, origin, onset 11:10:02, no change recorded)."
+    },
+    {
+      "id": "q:bad-deploy/anomaly-timeline",
+      "kind": "query",
+      "query": "notebook run anomaly-timeline",
+      "finding": "Onsets: cart and flagd at 11:10:02, frontend at 11:12:02, product-catalog and frontend-proxy at 11:12:17, checkout at 11:12:32."
+    },
+    {
+      "id": "q:bad-deploy/change-before-onset",
+      "kind": "query",
+      "query": "notebook run change-before-onset",
+      "finding": "One change came before an onset: chg-20261218T111044Z-product-catalog, a deploy at 11:10:44, 93 s before the product-catalog onset."
+    },
+    {
+      "id": "chg-20261218T111044Z-product-catalog",
+      "kind": "record",
+      "query": "ctx changes 90 product-catalog; evidence open chg-20261218T111044Z-product-catalog",
+      "finding": "Release 1.31 with the inventory sync job, revision 18 to 19, last good revision 18. A rollback to revision 20 followed at 11:15:10."
+    },
+    {
+      "id": "ctx-topology-product-catalog",
+      "kind": "state",
+      "query": "ctx depends product-catalog; ctx calls product-catalog",
+      "finding": "product-catalog calls astronomy-db and is called by checkout and frontend. The topology was 1052 minutes old."
+    }
+  ],
+  "dependencies": [
+    {
+      "service": "astronomy-db",
+      "relation": "callee",
+      "requests": 29
+    },
+    {
+      "service": "checkout",
+      "relation": "caller",
+      "requests": 14
+    },
+    {
+      "service": "frontend",
+      "relation": "caller",
+      "requests": 14
+    }
+  ],
+  "recent_changes": [
+    {
+      "service": "product-catalog",
+      "at": "2026-12-18T11:10:44Z",
+      "kind": "deploy",
+      "summary": "product-catalog: release 1.31 with the inventory sync job (the bad deploy), revision 18 -> 19",
+      "last_good_revision": "18"
+    },
+    {
+      "service": "product-catalog",
+      "at": "2026-12-18T11:15:10Z",
+      "kind": "rollback",
+      "summary": "product-catalog: back to the last good revision, 19 -> 20"
+    }
+  ],
+  "owners": [
+    {
+      "service": "product-catalog",
+      "owner": "storefront-team",
+      "last_verified": "2026-10-29",
+      "stale": false,
+      "note": "active owner; source: quarterly ownership review; 50 days old; tier-1"
+    }
+  ],
+  "similar_incidents": [
+    {
+      "id": "pm-2026-07-15-product-catalog-db",
+      "applies": false,
+      "reason": "Same service, but the mechanism was capacity (a scale-out, error 'pq: sorry, too many clients already'). Here it is a deploy with no matching error text."
+    },
+    {
+      "id": "pm-2026-02-03-currency-release",
+      "applies": false,
+      "reason": "Same pattern of a release that only added latency, but in currency, not product-catalog. I did not open it."
+    }
+  ],
+  "handover": "storefront-team (owner of product-catalog): confirm what release 1.31's inventory sync job does and keep revision 18 pinned until it is fixed. Someone still needs to investigate the flagd and cart slowdown at 11:10:02, which has no recorded change.",
+  "schema": "answer/v1",
+  "run": {
+    "id": "m6-20261218-174119",
+    "mode": "live",
+    "agent": "claude"
+  },
+  "tokens": {
+    "input": 214056,
+    "output": 4158
+  },
+  "cost_usd": 0.2129,
+  "duration_s": 44,
+  "turns": 19
+}

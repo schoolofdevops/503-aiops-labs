@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# bin/inject-replay [--hook on|off] [--run NAME]   replay the order-note injection through the real hook, identity file and action gate. Offline (module 11).
+exec python3 "$(dirname "$0")/../security/inject.py" "$@"

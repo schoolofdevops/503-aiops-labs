@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# bin/control-map   the controls the course built, with owner, evidence and retention; checks that each evidence file exists (module 11).
+exec python3 "$(dirname "$0")/../security/controlmap.py" "$@"

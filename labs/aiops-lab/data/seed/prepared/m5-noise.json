@@ -1,0 +1,85 @@
+{
+ "naive": {
+  "alerts_fired": 40,
+  "alert_posts": 738,
+  "notifications_delivered": 40,
+  "by_receiver": {
+   "oncall": 40
+  },
+  "alerts_silenced": 0,
+  "alerts_inhibited": 0,
+  "paged_alerts": 40
+ },
+ "grouped": {
+  "alerts_fired": 40,
+  "alert_posts": 738,
+  "notifications_delivered": 5,
+  "by_receiver": {
+   "oncall": 5
+  },
+  "alerts_silenced": 6,
+  "alerts_inhibited": 0,
+  "paged_alerts": 51
+ },
+ "burnrate": {
+  "alerts_fired": 42,
+  "alert_posts": 776,
+  "notifications_delivered": 3,
+  "by_receiver": {
+   "oncall": 2,
+   "tickets": 1
+  },
+  "alerts_silenced": 6,
+  "alerts_inhibited": 30,
+  "paged_alerts": 2
+ },
+ "correlator": {
+  "incidents_created": 2,
+  "incidents_missed": [],
+  "alerts_wrongly_merged": 0,
+  "alerts_ungrouped": 4,
+  "per_incident": [
+   {
+    "incident": "inc-1",
+    "is_about": "payment",
+    "alerts": 17,
+    "wrongly_merged": 0
+   },
+   {
+    "incident": "inc-2",
+    "is_about": "cart",
+    "alerts": 15,
+    "wrongly_merged": 0
+   }
+  ],
+  "settings": {
+   "window_s": 180,
+   "topology_hops": 1,
+   "min_shared_terms": 1
+  }
+ },
+ "correlator_history": [
+  {
+   "settings": {
+    "window_s": 180,
+    "topology_hops": 1,
+    "min_shared_terms": 0
+   },
+   "incidents_created": 1,
+   "incidents_missed": [
+    "cart"
+   ],
+   "alerts_wrongly_merged": 18
+  },
+  {
+   "settings": {
+    "window_s": 180,
+    "topology_hops": 1,
+    "min_shared_terms": 1
+   },
+   "incidents_created": 2,
+   "incidents_missed": [],
+   "alerts_wrongly_merged": 0
+  }
+ ]
+}

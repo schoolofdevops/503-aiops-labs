@@ -1,0 +1,29 @@
+{
+  "id": "run-b",
+  "note": "supplied teaching result set; the numbers are constructed for this lab, not measured on your machine",
+  "changed": "detector: zscore-v1 to zscore-v2 (training window 60 to 240 samples)",
+  "model": "model-a",
+  "detector": "zscore-v2",
+  "input": {
+    "checkout_p95_ms": {
+      "mean": 182.0,
+      "std": 21.0
+    },
+    "orders_per_min": {
+      "mean": 14.0,
+      "std": 3.1
+    }
+  },
+  "live_findings_per_day": 1,
+  "detector_replay": {
+    "labelled_windows": 6,
+    "found": 3,
+    "false_alarms": 0
+  },
+  "agent_replay": {
+    "cases": 5,
+    "claims": 25,
+    "claims_verified": 24,
+    "correct_service": 5
+  }
+}

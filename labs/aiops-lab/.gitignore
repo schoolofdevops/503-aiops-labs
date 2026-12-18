@@ -11,3 +11,6 @@ context/changes.jsonl
 context/topology.json
 __pycache__/
 operator/.claude/
+
+# module 10: the built plugin and marketplace
+dist/

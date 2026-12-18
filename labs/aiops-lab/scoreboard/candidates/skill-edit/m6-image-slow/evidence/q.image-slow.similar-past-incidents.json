@@ -1,0 +1,9 @@
+{
+ "kind": "query",
+ "export": "image-slow",
+ "query": "-- Join: every change recorded in the window against past incidents on the same service or with the same kind of change. Same service and same kind sort first.\nSELECT c.id AS change_id, c.service, c.kind, h.id AS past_incident, h.date, h.title, h.mechanism, h.cause,\n       (h.service = c.service) AS same_service, (h.mechanism = c.kind) AS same_kind\nFROM changes c JOIN history h ON h.service = c.service OR h.mechanism = c.kind\nWHERE c.ts >= (SELECT min(ts) FROM metrics) AND c.kind <> 'rollback'\nORDER BY same_service DESC, same_kind DESC, h.date DESC",
+ "ran_at": "2026-12-18T09:37:21Z",
+ "row_count": 0,
+ "rows": [],
+ "id": "q:image-slow/similar-past-incidents"
+}

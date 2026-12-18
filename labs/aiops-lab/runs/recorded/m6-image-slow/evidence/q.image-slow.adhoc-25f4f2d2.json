@@ -1,0 +1,86 @@
+{
+ "kind": "query",
+ "export": "image-slow",
+ "query": "SELECT table_name, column_name FROM information_schema.columns ORDER BY table_name",
+ "ran_at": "2026-12-18T12:13:42Z",
+ "row_count": 19,
+ "rows": [
+  {
+   "table_name": "changes",
+   "column_name": "kind"
+  },
+  {
+   "table_name": "changes",
+   "column_name": "id"
+  },
+  {
+   "table_name": "changes",
+   "column_name": "service"
+  },
+  {
+   "table_name": "changes",
+   "column_name": "ts"
+  },
+  {
+   "table_name": "changes",
+   "column_name": "new_revision"
+  },
+  {
+   "table_name": "changes",
+   "column_name": "summary"
+  },
+  {
+   "table_name": "changes",
+   "column_name": "last_good_revision"
+  },
+  {
+   "table_name": "history",
+   "column_name": "date"
+  },
+  {
+   "table_name": "history",
+   "column_name": "error"
+  },
+  {
+   "table_name": "history",
+   "column_name": "mechanism"
+  },
+  {
+   "table_name": "history",
+   "column_name": "fix"
+  },
+  {
+   "table_name": "history",
+   "column_name": "service"
+  },
+  {
+   "table_name": "history",
+   "column_name": "cause"
+  },
+  {
+   "table_name": "history",
+   "column_name": "id"
+  },
+  {
+   "table_name": "history",
+   "column_name": "title"
+  },
+  {
+   "table_name": "metrics",
+   "column_name": "ts"
+  },
+  {
+   "table_name": "metrics",
+   "column_name": "metric"
+  },
+  {
+   "table_name": "metrics",
+   "column_name": "service"
+  },
+  {
+   "table_name": "metrics",
+   "column_name": "value"
+  }
+ ],
+ "id": "q:image-slow/adhoc-25f4f2d2"
+}

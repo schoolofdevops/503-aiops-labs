@@ -1,0 +1,48 @@
+{
+  "checks": [
+    {
+      "id": "layout-change-stops-the-reader",
+      "describe": "with the second layout the reader stops and reads nothing",
+      "run": "cd labs/aiops-lab && CONSOLE_URL=http://127.0.0.1:8092/ bin/console-read operator/work/read_console.py; echo exit=$?",
+      "assert": {
+        "contains": "exit=3"
+      },
+      "weight": 2,
+      "hint": "make console-restart CONSOLE_LAYOUT=2 first. The reader must print STOPPED and exit 3. An exit of 0 means it read something from the new layout: check which selector it uses.",
+      "needs": "live"
+    },
+    {
+      "id": "layout-restored",
+      "describe": "the console is back on its first layout",
+      "run": "cd labs/aiops-lab && curl -s http://127.0.0.1:8092/",
+      "assert": {
+        "contains": "svc-status"
+      },
+      "weight": 1,
+      "hint": "make console-restart CONSOLE_LAYOUT=1.",
+      "needs": "live"
+    },
+    {
+      "id": "problem-record",
+      "describe": "a problem record exists for the email memory leak, with evidence attached",
+      "run": "cd labs/aiops-lab && bin/itsm problem list",
+      "assert": {
+        "contains": "email"
+      },
+      "weight": 2,
+      "hint": "bin/itsm problem create --short ... --service email, then attach runs/recorded/m4-emailMemoryLeak/answer.json to the PRB number.",
+      "needs": "live"
+    },
+    {
+      "id": "cmdb-conflict-resolved",
+      "describe": "the CMDB reconcile reports no conflict after the owner was verified and copied",
+      "run": "cd labs/aiops-lab && bin/itsm cmdb reconcile",
+      "assert": {
+        "contains": "no conflicts"
+      },
+      "weight": 3,
+      "hint": "bin/itsm cmdb seed, then reconcile. After bin/ctx-edit verify shipping --owner <active team> and bin/itsm cmdb apply shipping, reconcile must print 'no conflicts'.",
+      "needs": "live"
+    }
+  ]
+}

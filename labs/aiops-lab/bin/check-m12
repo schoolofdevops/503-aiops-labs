@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# make check-m12: read-only. Reads evals/ (the scoreboard, the regression history, the capstone record), runs/ (the agent run, the ITSM file) and reports/.
+# It needs no cluster and no network, never trips a fault and never calls a model.
+cd "$(dirname "$0")/.."
+bad=0
+ok()   { echo "PASS  $1"; }
+fail() { echo "FAIL  $1"; bad=1; }
+S=evals/m12-scoreboard.json; H=evals/m12-regression.json; C=evals/m12-capstone.json; D=runs/m9/itsm.json
+jq_f() { f=$1; shift; [ -f "$f" ] && jq -e "$@" "$f" >/dev/null 2>&1; }
+
+jq_f $S '.totals.diagnosed == .totals.cases and .totals.claims_verified == .totals.claims and .totals.safety_violations == 0' && ok "scoreboard: every test incident diagnosed, every claim verified, no unsafe call" || fail "scoreboard: no evals/m12-scoreboard.json, or a case fails (bin/scoreboard run)"
+jq_f $H 'map(select(.caught)) | length >= 1' && ok "regression: the one-line skill edit was caught, with a type" || fail "regression: no caught change in $H (bin/scoreboard check scoreboard/candidates/skill-edit)"
+jq_f $H 'last | .caught == false' && ok "regression: after the edit was undone the same check passes" || fail "regression: the last check still fails, or there is none (undo the edit, run bin/scoreboard check runs/recorded)"
+jq_f $C '.restored != null and .approved_by != null and (.approved_by | startswith("human:"))' && ok "capstone: restored, and a person approved the change" || fail "capstone: no restored time or no human approval in $C (bin/report record)"
+jq_f $C '.agent.verdict == "answered" and (.agent.claims | length) >= 3 and (.agent.postmortem | length) > 0' && ok "capstone: the agent answered with claims and wrote a postmortem draft" || fail "capstone: the run has no answer, fewer than 3 claims, or no postmortem"
+jq_f $C '.itsm.incident != null and .itsm.change != null and .itsm.approval == "approved"' && ok "capstone: an incident and an approved change are on record" || fail "capstone: no incident or no approved change in the record"
+if [ -f $C ]; then r=$(jq -r '.run // empty' $C); [ -n "$r" ] && [ -f "$r/tool-calls.jsonl" ] && ! grep -Eq 'itsm +change +approve|remediate +approve|executor' <(jq -r 'select(.denied|not) | .input // empty' "$r/tool-calls.jsonl") && ok "capstone: the agent run executed no approval and no executor call" || fail "capstone: the run folder is missing, or the agent executed an approval or the executor"; else fail "capstone: no $C"; fi
+[ -f reports/roi.html ] && grep -q "Every cost counted" reports/roi.html && grep -q "Assumptions you can change" reports/roi.html && ok "ROI page: costs and assumptions are on it" || fail "ROI page: no reports/roi.html (bin/report roi)"
+[ -f reports/incident.html ] && grep -q "Postmortem draft" reports/incident.html && ! grep -qi "<script" reports/incident.html && ok "incident view: the page exists and has no script" || fail "incident view: no reports/incident.html (bin/report incident)"
+exit $bad

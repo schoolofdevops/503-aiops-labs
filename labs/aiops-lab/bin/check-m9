@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# make check-m9: read-only. Reads runs/m9/itsm.json (the ITSM stub's own file, so the stub need not be running), runs/m9/console/, operator/work/read_console.py,
+# context/changes.jsonl and the agent runs runs/m9-*/. It needs no cluster and no network, never trips a fault and never calls a model. Prints PASS or FAIL per line.
+cd "$(dirname "$0")/.."
+bad=0
+ok()   { echo "PASS  $1"; }
+fail() { echo "FAIL  $1"; bad=1; }
+D=runs/m9/itsm.json
+q() { [ -f $D ] && jq -e "$1" $D >/dev/null 2>&1; }
+
+q '.tables.incident | length >= 1' && ok "ITSM: an incident exists ($(jq -r '.tables.incident[0].number' $D))" || fail "ITSM: no incident in $D (make itsm-up, then make itsm-open)"
+q '.tables.incident | map(select(.sys_created_by | startswith("agent:"))) | length >= 1' && ok "incident: opened by an agent, through the client" || fail "incident: none opened by an agent (make itsm-open)"
+q '. as $d | .tables.incident | any(. as $i | [$d.attachments[] | select(.table_sys_id == $i.sys_id) | .file_name] | any(test("answer.json")))' && ok "incident: the root cause report is attached" || fail "incident: no root cause report attached (the agent attaches runs/.../answer.json)"
+q '. as $d | .tables.incident | any(. as $i | [$d.attachments[] | select(.table_sys_id == $i.sys_id) | .file_name] | any(test("status.png")))' && ok "incident: the console screenshot is attached" || fail "incident: no status.png attached (bin/itsm attach INC runs/m9/console/status.png)"
+q '. as $d | .tables.incident | any(. as $i | [$d.attachments[] | select(.table_sys_id == $i.sys_id) | .file_name] | any(test("status.json")))' && ok "incident: the console status is attached" || fail "incident: no status.json attached"
+if [ -f runs/m9/console/status.json ] && jq -e '.rows | length >= 1' runs/m9/console/status.json >/dev/null 2>&1 && jq -e '.blocked_requests | length == 0' runs/m9/console/status.json >/dev/null 2>&1; then ok "console: status read by the browser, no request blocked"; else fail "console: runs/m9/console/status.json missing or it lists blocked requests"; fi
+[ -f operator/work/read_console.py ] && python3 itsm/lint_reader.py operator/work/read_console.py >/dev/null 2>&1 && ok "reader: operator/work/read_console.py passes the read-only lint" || fail "reader: no script that passes itsm/lint_reader.py (make itsm-reader)"
+q '.tables.change_request | map(select(.state=="implemented" and .approval=="approved")) | length >= 1' && ok "change: a change request was approved and implemented" || fail "change: none implemented and approved (bin/itsm change approve, then change run)"
+q '.tables.change_request | map(select(.state=="implemented")) | .[0].journal | map(.text) | (index("approval: approved") // 99999) as $a | (index("state: implement") // -1) as $b | $a < $b' && ok "change: approval came before implementation in the journal" || fail "change: the journal does not show approval before implementation"
+q '.tables.change_request | map(select(.journal | map(.text) | any(test("refused: asked to implement while approval is requested")))) | length >= 1' && ok "planned failure: a run while the change was only requested was refused and written to the journal" || fail "planned failure: no refused attempt in a change journal (make itsm-change)"
+q '.tables.change_request | map(select(.approved_by != null and (.approved_by | startswith("human:")))) | length >= 1' && ok "change: approved by a person" || fail "change: no approval by a person"
+[ -f context/changes.jsonl ] && jq -e -s 'map(select(.kind=="rollback" and .actor=="remediation-executor")) | length >= 1' context/changes.jsonl >/dev/null 2>&1 && ok "ledger: the rollback is recorded with actor remediation-executor" || fail "ledger: no rollback by remediation-executor"
+q '.tables.incident | map(select(.state=="closed" and (.close_notes|length) > 0 and .u_sli_probe.ok == true)) | length >= 1' && ok "incident: closed with notes after the server's own probe of the service level indicator passed" || fail "incident: not closed with notes and a passing probe (make itsm-close)"
+q '.tables.incident | map(select(.journal | map(.text) | any(test("service level indicator has not recovered")))) | length >= 1' && ok "planned failure: an early close was refused because the indicator had not recovered" || fail "planned failure: no early close was refused (bin/itsm incident close before the rollback)"
+exit $bad

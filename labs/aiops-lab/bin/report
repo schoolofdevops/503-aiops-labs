@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# bin/report record|roi|incident: the capstone record, the ROI page and the incident view, generated from files (module 12).
+exec python3 "$(dirname "$0")/../scoreboard/report.py" "$@"

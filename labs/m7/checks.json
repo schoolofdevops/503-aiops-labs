@@ -1,0 +1,106 @@
+{
+  "checks": [
+    {
+      "id": "offline-tests",
+      "describe": "the forecast, time to exhaustion, finding, review and hook pass their offline tests",
+      "run": "cd labs/aiops-lab && make test-m7 2>&1 | tail -3",
+      "assert": {
+        "contains": "OK"
+      },
+      "weight": 1,
+      "hint": "make test-m7 from labs/aiops-lab. The first run installs statsforecast 2.1.1 with uv (about a minute). A failure names the test; capacity/capacity.json is read by the tests, so restore as_of_day 42 and limit_mib 20."
+    },
+    {
+      "id": "forecast-interval",
+      "describe": "cd labs/aiops-lab && bin/check-m7 prints a forecast line with an interval and a time to exhaustion",
+      "run": "cd labs/aiops-lab && bin/check-m7",
+      "assert": {
+        "contains": "PASS  forecast: AutoETS(AAA, season 7), 80% interval"
+      },
+      "weight": 2,
+      "hint": "make forecast writes evals/m7-forecast.json with 30 days of mean, lo and hi and a time_to_exhaustion_days point. If it is missing, uv could not install the packages: run make forecast and read the last lines."
+    },
+    {
+      "id": "backtest-buckets",
+      "describe": "the backtest has three horizon buckets with a ratio",
+      "run": "cd labs/aiops-lab && bin/check-m7",
+      "assert": {
+        "contains": "PASS  backtest:"
+      },
+      "weight": 2,
+      "hint": "make backtest writes evals/m7-backtest.json. Its 8-14 bucket needs a ratio of model error to baseline error."
+    },
+    {
+      "id": "reading-recorded",
+      "describe": "your reading of the backtest is recorded (30 characters or more)",
+      "run": "cd labs/aiops-lab && bin/check-m7",
+      "assert": {
+        "contains": "PASS  your reading of the backtest is recorded"
+      },
+      "weight": 2,
+      "hint": "make backtest-note READING=\"...\" with a sentence that says which model won at 8 to 14 days and what the baseline cannot see."
+    },
+    {
+      "id": "warning-lead-time",
+      "describe": "the accelerated clock raised a warning at least 7 days before the limit",
+      "run": "cd labs/aiops-lab && bin/check-m7",
+      "assert": {
+        "contains": "PASS  warning on the accelerated clock"
+      },
+      "weight": 3,
+      "hint": "make replay-clock writes evals/m7-replay.json. warn_days and consecutive in capacity/capacity.json decide when it speaks; the lead time is the days from the warning to the last day of the history."
+    },
+    {
+      "id": "finding-valid",
+      "describe": "the warning finding is valid finding/v1 with a forecast section",
+      "run": "cd labs/aiops-lab && bin/check-m7",
+      "assert": {
+        "contains": "PASS  the warning finding is valid finding/v1"
+      },
+      "weight": 2,
+      "hint": "runs/m7/findings/<id>.json is checked with python3 detect/finding.py check. A schema error names the field; schemas/finding.schema.json must allow method forecast and the forecast object."
+    },
+    {
+      "id": "skill-installed",
+      "describe": "the capacity-review skill is installed",
+      "run": "cd labs/aiops-lab && bin/check-m7",
+      "assert": {
+        "contains": "PASS  skill installed"
+      },
+      "weight": 1,
+      "hint": "make install-capacity-skill copies operator/skills-template/capacity-review/SKILL.md to operator/.claude/skills/."
+    },
+    {
+      "id": "review-before-fault",
+      "describe": "a scheduled review names the resource, days, date, three assumptions, owner and next decision",
+      "run": "cd labs/aiops-lab && bin/check-m7",
+      "assert": {
+        "contains": "PASS  capacity review before the fault"
+      },
+      "weight": 3,
+      "hint": "make schedule-start INTERVAL=240, wait for done 1 in make schedule-status. The answer is runs/m7-<time>/answer.json; read capacity_review in it. Needs valkey-forward (make valkey-forward) and the agent sign-in (make check-agent).",
+      "needs": "live"
+    },
+    {
+      "id": "review-after-limit-change",
+      "describe": "after valkeyMemoryPressure the review says the forecast no longer applies and gives no date",
+      "run": "cd labs/aiops-lab && bin/check-m7",
+      "assert": {
+        "contains": "PASS  capacity review after the limit changed"
+      },
+      "weight": 3,
+      "hint": "make fault-valkey, then wait for the next scheduled run (done 2). If the review still gives a date, bin/capacity limit shows whether maxmemory changed: the cart service applies the flag only after cart writes, which make fault-valkey places.",
+      "needs": "live"
+    },
+    {
+      "id": "no-fail-lines",
+      "describe": "check-m7 prints no FAIL line",
+      "run": "cd labs/aiops-lab && bin/check-m7",
+      "assert": {
+        "absent": "FAIL"
+      },
+      "weight": 1,
+      "hint": "Run bin/check-m7 and read the first FAIL line; its text says which make target to run."
+    }
+  ]
+}

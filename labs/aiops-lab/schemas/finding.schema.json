@@ -11,7 +11,7 @@
     "ts": {"type": "string", "description": "when the finding was written, UTC"},
     "detector": {
       "type": "object", "additionalProperties": false, "required": ["name", "method"],
-      "properties": {"name": {"type": "string"}, "method": {"enum": ["threshold", "seasonal", "short-baseline"]}}
+      "properties": {"name": {"type": "string"}, "method": {"enum": ["threshold", "seasonal", "short-baseline", "forecast"]}}
     },
     "service": {"type": "string"},
     "signal": {"type": "string", "description": "what was measured, such as memory_mib"},
@@ -22,6 +22,11 @@
     "window": {
       "type": "object", "additionalProperties": false, "required": ["start", "end"],
       "properties": {"start": {"type": "string"}, "end": {"type": "string"}}
+    },
+    "forecast": {
+      "type": "object", "additionalProperties": false, "required": ["limit", "time_to_exhaustion_days"],
+      "description": "module 7: present when detector.method is forecast. For such a finding `expected` is the limit that will be reached and `score` is 0. clock says whether the day was measured live or replayed on the accelerated clock.",
+      "properties": {"limit": {"type": "number"}, "time_to_exhaustion_days": {"type": "number"}, "earliest_days": {"type": "number"}, "latest_days": {"type": "number"}, "exhaustion_date": {"type": "string"}, "level": {"type": "number"}, "clock": {"enum": ["live", "accelerated"]}}
     },
     "recent_change": {
       "type": "object", "additionalProperties": false, "required": ["id", "service", "summary", "minutes_before"],

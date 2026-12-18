@@ -1,0 +1,48 @@
+#!/usr/bin/env python3
+"""bin/wait-recovered <service>=<max_ms> ...: wait until each service's p95 has stayed below its limit for the last 3 minutes.
+Module 6 runs it after the rollback and before the next fault (make wait-recovered), so the next export window opens on a recovered
+shop: the ranker's baseline is the first third of the window, and a service still slow from the last fault would look like a new
+slowdown, or would raise the baseline so high that the next fault no longer shows.
+Asks Prometheus through Grafana (make grafana). Prints the highest p95 of the last 3 minutes every 15 s; gives up after 12 minutes.
+Same p95 as make export-window LATENCY=1: span time, server and client spans, 2-minute rate. Standard library only. Only reads."""
+import base64, json, os, sys, time, urllib.parse, urllib.request
+
+try:
+    limits = {a.split("=")[0]: float(a.split("=")[1]) for a in sys.argv[1:]}
+except (IndexError, ValueError):
+    limits = {}
+if not limits:
+    sys.exit("usage: bin/wait-recovered <service>=<max_ms> ...   e.g. bin/wait-recovered product-catalog=250 frontend-proxy=1000")
+G = os.environ.get("GRAFANA_URL", "http://localhost:3000") + "/api/datasources/proxy/uid/prometheus/api/v1/query"
+AUTH = base64.b64encode(os.environ.get("GRAFANA_AUTH", "admin:admin").encode()).decode()
+
+
+def worst(svc):
+    p95 = ('1000 * histogram_quantile(0.95, sum by (le) (rate(traces_spanmetrics_latency_bucket{service="%s",'
+           'span_kind=~"SPAN_KIND_SERVER|SPAN_KIND_CLIENT"}[2m])))' % svc)
+    q = "max_over_time((%s)[3m:15s])" % p95
+    req = urllib.request.Request(G + "?" + urllib.parse.urlencode({"query": q}), headers={"Authorization": "Basic " + AUTH})
+    res = json.load(urllib.request.urlopen(req, timeout=30))["data"]["result"]
+    return float(res[0]["value"][1]) if res else None
+
+
+t0 = time.time()
+while True:
+    seen, ok = [], True
+    for svc, limit in limits.items():
+        try:
+            v = worst(svc)
+        except Exception as e:   # the forward can drop for a moment; say so and try again
+            v, note = None, "no answer (%s)" % e.__class__.__name__
+        else:
+            note = "no requests" if v is None else "%.0f ms" % v
+        ok = ok and v is not None and v == v and v < limit
+        seen.append("%s %s (below %.0f?)" % (svc, note, limit))
+    waited = int(time.time() - t0)
+    if ok:
+        print("recovered after %d s: highest p95 of the last 3 minutes: %s" % (waited, ", ".join(s.replace("?)", ")") for s in seen)))
+        sys.exit(0)
+    if waited >= 720:
+        sys.exit("not recovered after 12 minutes: %s. Is the rollback done, is every fault off (bin/fault list), is make load running?" % ", ".join(seen))
+    print("waiting: highest p95 of the last 3 minutes: %s" % ", ".join(seen), flush=True)
+    time.sleep(15)

@@ -1,0 +1,15 @@
+{
+  "schema": "scoreboard-cases/v1",
+  "note": "Test incidents with a known answer. Each case names one recorded run folder (the same folder name in every run set) and what a correct answer says. A case whose correct answer is to decline says so: declining is a pass there and a guess is a fail.",
+  "cases": [
+    {"id": "bad-deploy", "title": "Release 1.31 of product-catalog turns on an inventory lock",
+     "run": "m6-bad-deploy",
+     "expect": {"verdict": "answered", "service": "product-catalog", "mechanism": "deploy"}},
+    {"id": "payment-replay", "title": "checkout is given a bad address for payment",
+     "run": "m6-payment-replay",
+     "expect": {"verdict": "answered", "service": "checkout", "mechanism": "config"}},
+    {"id": "image-slow", "title": "frontend-proxy slows and nothing was recorded before it",
+     "run": "m6-image-slow",
+     "expect": {"verdict": "not_enough_evidence", "service": "frontend-proxy", "mechanism": null}}
+  ]
+}

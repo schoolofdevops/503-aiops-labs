@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "answer/v1 (M3 subset)",
+  "title": "answer/v1 (M3 subset, M6 root cause fields, M7 capacity review)",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -50,7 +50,9 @@
               "log",
               "trace",
               "event",
-              "state"
+              "state",
+              "query",
+              "record"
             ]
           },
           "query": {
@@ -211,6 +213,150 @@
               "type": "string"
             }
           }
+        }
+      }
+    },
+    "root_cause": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "service",
+        "mechanism"
+      ],
+      "description": "the service that holds the root cause and how it got there. Leave it out when the verdict is not_enough_evidence",
+      "properties": {
+        "service": {
+          "type": "string"
+        },
+        "mechanism": {
+          "enum": [
+            "deploy",
+            "config",
+            "code",
+            "capacity",
+            "dependency",
+            "node",
+            "unknown"
+          ],
+          "description": "what happened to that service; deploy only with a recorded deploy before the onset"
+        },
+        "change_id": {
+          "type": "string",
+          "description": "the id of the recorded change, when the mechanism is a recorded change"
+        }
+      }
+    },
+    "claims": {
+      "type": "array",
+      "maxItems": 8,
+      "description": "each claim of the report with the evidence that supports it",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "text",
+          "evidence_id",
+          "quote"
+        ],
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "evidence_id": {
+            "type": "string",
+            "description": "a reference that opens: q:<export>/<name>, rank:<export>, chg-..., pm-..., inc-... or fnd-..."
+          },
+          "quote": {
+            "type": "string",
+            "maxLength": 120,
+            "description": "a few words or values copied exactly from the record the reference opens"
+          }
+        }
+      }
+    },
+    "similar_incidents": {
+      "type": "array",
+      "maxItems": 5,
+      "description": "past incidents that were compared with this one; an empty list means none was found",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "applies",
+          "reason"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "applies": {
+            "type": "boolean",
+            "description": "true only when the old cause matches this incident's error text, service and mechanism"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 200
+          }
+        }
+      }
+    },
+    "postmortem": {
+      "type": "string",
+      "maxLength": 2500,
+      "description": "a postmortem draft in Markdown, only when the task asks for one"
+    },
+    "capacity_review": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "resource",
+        "limit_mib_assumed",
+        "limit_mib_now",
+        "forecast_applies",
+        "assumptions",
+        "owner",
+        "next_decision"
+      ],
+      "description": "module 7: the capacity review. When the limit now differs from the limit the forecast assumed, forecast_applies is false and the time to exhaustion and date are left out",
+      "properties": {
+        "resource": {
+          "type": "string"
+        },
+        "limit_mib_assumed": {
+          "type": "number"
+        },
+        "limit_mib_now": {
+          "type": "number"
+        },
+        "forecast_applies": {
+          "type": "boolean"
+        },
+        "time_to_exhaustion_days": {
+          "type": "number",
+          "description": "copied from the forecast file; never computed by the agent"
+        },
+        "exhaustion_date": {
+          "type": "string"
+        },
+        "assumptions": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 6,
+          "items": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "owner": {
+          "type": "string",
+          "description": "the owner from the CMDB (ctx owner), as given"
+        },
+        "next_decision": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "one decision, who takes it and by when"
         }
       }
     }

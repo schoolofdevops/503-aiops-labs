@@ -1,0 +1,62 @@
+{
+  "verdict": "answered",
+  "service": "valkey-cart",
+  "summary": "The forecast does not apply. It assumed a 20 MiB limit, the container limit. The store's effective limit is now 1.59 MiB, because a nonzero maxmemory was set inside valkey. The forecast's history has no record of that setting, so no trend forecast could have seen it. Live use is 1.64 MiB, already above the 1.59 MiB maxmemory. Time to exhaustion and date are left out. platform-team should confirm whether the 1.59 MiB maxmemory was set on purpose and find out who set it.",
+  "evidence": [
+    {
+      "id": "e1",
+      "kind": "record",
+      "query": "capacity forecast",
+      "finding": "Forecast of valkey_memory_peak_mib (synthetic, AutoETS, 80% level) assumed limit_mib 20, as_of 2026-11-15; point 26.3 days (earliest 20.2, latest 26.8), exhaustion_date 2026-12-11. Not used because the limit changed."
+    },
+    {
+      "id": "e2",
+      "kind": "state",
+      "query": "capacity limit",
+      "finding": "valkey_maxmemory_mib 1.59, container_limit_mib 20.0, effective_limit_mib 1.59 (smaller of container limit and nonzero maxmemory); used_memory_mib 1.64."
+    },
+    {
+      "id": "e3",
+      "kind": "record",
+      "query": "ctx owner valkey-cart",
+      "finding": "owner platform-team, owner_active true, last_verified 2026-11-02, stale false, source quarterly ownership review, tier-1."
+    }
+  ],
+  "capacity_review": {
+    "resource": "valkey-cart",
+    "limit_mib_assumed": 20,
+    "limit_mib_now": 1.59,
+    "forecast_applies": false,
+    "assumptions": [
+      "The history is the seeded, synthetic series, standing in for the store's own history; its gap to the small live use is not a finding.",
+      "The forecast assumed the growth in the history continues at the same rate.",
+      "The forecast assumed the 20 MiB container limit is the only cap; a valkey maxmemory of 1.59 MiB now caps the store instead.",
+      "No sale traffic is included; the forecast file does not say it is."
+    ],
+    "owner": "platform-team",
+    "next_decision": "platform-team decides whether the 1.59 MiB valkey maxmemory is intended and assigns someone to find out why it was set. Decide this now, because live use (1.64 MiB) is already above the limit. If the setting stays, rerun the forecast against 1.59 MiB."
+  },
+  "owners": [
+    {
+      "service": "valkey-cart",
+      "owner": "platform-team",
+      "last_verified": "2026-11-02",
+      "stale": false,
+      "note": "Active owner; source: quarterly ownership review; record is 46 days old."
+    }
+  ],
+  "handover": "To platform-team, the valkey-cart owner. The forecast assumed 20 MiB, but the effective limit is a 1.59 MiB valkey maxmemory, and live use is 1.64 MiB. They need to find out who set maxmemory and why, then decide whether to keep it.",
+  "schema": "answer/v1",
+  "run": {
+    "id": "m7-20261218-160935",
+    "mode": "recorded",
+    "agent": "claude"
+  },
+  "tokens": {
+    "input": 59057,
+    "output": 1727
+  },
+  "cost_usd": 0.1222,
+  "duration_s": 20,
+  "turns": 7
+}

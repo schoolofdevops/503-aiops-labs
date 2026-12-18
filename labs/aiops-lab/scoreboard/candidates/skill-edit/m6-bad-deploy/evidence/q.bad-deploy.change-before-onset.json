@@ -1,0 +1,20 @@
+{
+ "kind": "query",
+ "export": "bad-deploy",
+ "query": "-- Join: for every service that got slower, the recorded changes to that service in the 30 minutes before its onset.\nWITH p AS (\n  SELECT service, ts, value, ntile(3) OVER (PARTITION BY service ORDER BY ts) AS third\n  FROM metrics WHERE metric = 'p95_ms' AND isfinite(value)),\nbase AS (SELECT service, median(value) AS base_ms FROM p WHERE third = 1 GROUP BY service),\nonset AS (SELECT p.service, min(p.ts) AS onset FROM p JOIN base b USING (service) WHERE p.value > 3 * b.base_ms GROUP BY p.service)\nSELECT c.id AS change_id, c.service, c.kind, c.summary, c.last_good_revision,\n       strftime(c.ts AT TIME ZONE 'UTC', '%H:%M:%S') AS changed_utc, strftime(o.onset AT TIME ZONE 'UTC', '%H:%M:%S') AS onset_utc,\n       round(epoch(o.onset) - epoch(c.ts)) AS seconds_to_onset\nFROM changes c JOIN onset o ON o.service = c.service\nWHERE c.ts <= o.onset AND c.ts >= o.onset - INTERVAL 30 MINUTE\nORDER BY seconds_to_onset",
+ "ran_at": "2026-12-18T09:29:08Z",
+ "row_count": 1,
+ "rows": [
+  {
+   "change_id": "chg-20261218T092322Z-product-catalog",
+   "service": "product-catalog",
+   "kind": "deploy",
+   "summary": "product-catalog: release 1.31 with the inventory sync job (the bad deploy)",
+   "last_good_revision": "14",
+   "changed_utc": "09:23:22",
+   "onset_utc": "09:24:10",
+   "seconds_to_onset": 48.0
+  }
+ ],
+ "id": "q:bad-deploy/change-before-onset"
+}

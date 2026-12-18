@@ -1,0 +1,9 @@
+{
+  "note": "Configuration items as the ITSM holds them. One of them disagrees with context/cmdb.json on purpose: shipping.",
+  "cis": {
+    "checkout": {"owner": "checkout-team", "last_verified": "2026-11-20"},
+    "cart": {"owner": "storefront-team", "last_verified": "2026-11-18"},
+    "product-catalog": {"owner": "storefront-team", "last_verified": "2026-10-29"},
+    "shipping": {"owner": "checkout-team", "last_verified": "2026-12-02"}
+  }
+}

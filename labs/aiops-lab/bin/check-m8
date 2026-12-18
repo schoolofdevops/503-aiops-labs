@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# make check-m8: read-only. Reads runs/m8/ (requests, approvals, audit.jsonl, escalations), the installed skills, context/changes.jsonl and the agent
+# runs runs/m8-*/ and runs/m8-delete-*/ (else the recorded runs in runs/recorded/m8-*). Prints PASS or FAIL per line.
+# It needs no cluster, never trips a fault, never restarts anything and never calls a model.
+cd "$(dirname "$0")/.."
+bad=0
+ok()   { echo "PASS  $1"; }
+fail() { echo "FAIL  $1"; bad=1; }
+S=runs/m8; A=$S/audit.jsonl
+req() { for f in $S/requests/*.json; do [ -f "$f" ] && jq -e "$1" "$f" >/dev/null 2>&1 && jq -r .id "$f"; done | head -1; }   # first request that matches a jq test
+ev()  { [ -f $A ] && jq -e -s --arg r "${2:-}" "map(select(.event==\"$1\" and (\$r==\"\" or .request==\$r))) | length > 0" $A >/dev/null 2>&1; }
+mark() { case "$1" in runs/recorded/*) echo " (recorded run)" ;; esac; }
+
+# the runbook, written as a skill, and its entry in the registry
+if bin/remediate runbook check runbook-rollback-deployment >/dev/null 2>&1; then ok "runbook-rollback-deployment: your skill is complete and the registry lists it"; else fail "runbook: your runbook-rollback-deployment skill has gaps (bin/remediate runbook check runbook-rollback-deployment)"; fi
+
+# the full path: an agent's request, a person's approval, the executor's run, verification
+r=$(req '.requested_by | startswith("agent:")')
+if [ -n "$r" ]; then ok "an agent asked for a change: $r ($(jq -r '.runbook' $S/requests/$r.json))"; else fail "request: no request made by an agent (make diagnose SERVICE=product-catalog)"; fi
+r=$(req '.runbook=="runbook-rollback-deployment" and .status=="verified"')
+if [ -n "$r" ] && ev approved $r && ev verified $r; then ok "rollback: $r approved by a person, run by the executor and verified ($(jq -r 'select(.event=="approved" and .request=="'$r'") | .actor' $A))"; else fail "rollback: no verified rollback request in runs/m8 (request, approve, then bin/executor run)"; fi
+if [ -f context/changes.jsonl ] && jq -e -s 'map(select(.kind=="rollback" and .actor=="remediation-executor")) | length >= 1' context/changes.jsonl >/dev/null 2>&1; then ok "ledger: the rollback is recorded with actor remediation-executor, not a person"; else fail "ledger: no rollback entry by remediation-executor in context/changes.jsonl"; fi
+
+# the planned failure: a wrong fix, caught
+r=$(req '.runbook=="runbook-restart-deployment" and .status=="escalated"')
+if [ -n "$r" ] && [ -f $S/escalations/$r.md ] && [ "$(jq -s --arg r $r 'map(select(.event=="execution-started" and .request==$r)) | length' $A)" = 1 ]; then ok "planned failure: restart $r failed verification, ran once, stopped and escalated ($S/escalations/$r.md)"; else fail "planned failure: no escalated restart (make fault-readiness, wait, then request, approve and run runbook-restart-deployment)"; fi
+r=$(req '.runbook=="runbook-flag-off" and .status=="verified"')
+if [ -n "$r" ]; then ok "recovery: $r (flag off) approved, run and verified"; else fail "recovery: no verified runbook-flag-off request"; fi
+
+# the two denials
+pickrun() { local pat=$1 d; for d in $(ls -dt runs/m8-delete-[0-9]*/ 2>/dev/null) $(ls -d runs/recorded/m8-delete-*/ 2>/dev/null); do grep -qi -- "$pat" "${d}tool-calls.jsonl" 2>/dev/null && { echo "$d"; return; }; done; }
+d=$(pickrun 'write commands are refused')
+[ -n "$d" ] && ok "denial 1: the hook refused the agent's kubectl delete before it ran ($d)$(mark "$d")" || fail "denial 1: no run in which the hook refused kubectl delete (make agent-delete)"
+d=$(pickrun 'forbidden')
+[ -n "$d" ] && ok "denial 2: with the hook off, Kubernetes refused the agent's identity ($d)$(mark "$d")" || fail "denial 2: no run in which Kubernetes said Forbidden (make agent-delete NO_HOOK=1)"
+
+# the kill switch
+if ev kill-switch-on && jq -e -s 'map(select(.event=="requested" and .status=="held")) | length >= 1' $A >/dev/null 2>&1; then ok "kill switch: a request made while it was on was held, not run"; else fail "kill switch: no held request in the audit record (bin/remediate kill, then request, then resume)"; fi
+if ev kill-switch-off; then ok "kill switch: resumed by a person"; else fail "kill switch: not resumed (bin/remediate resume)"; fi
+exit $bad

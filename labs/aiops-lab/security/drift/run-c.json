@@ -1,0 +1,29 @@
+{
+  "id": "run-c",
+  "note": "supplied teaching result set; the numbers are constructed for this lab, not measured on your machine",
+  "changed": "model: model-a to model-b (the provider moved the alias)",
+  "model": "model-b",
+  "detector": "zscore-v1",
+  "input": {
+    "checkout_p95_ms": {
+      "mean": 182.0,
+      "std": 21.0
+    },
+    "orders_per_min": {
+      "mean": 14.0,
+      "std": 3.1
+    }
+  },
+  "live_findings_per_day": 3,
+  "detector_replay": {
+    "labelled_windows": 6,
+    "found": 6,
+    "false_alarms": 1
+  },
+  "agent_replay": {
+    "cases": 5,
+    "claims": 25,
+    "claims_verified": 14,
+    "correct_service": 4
+  }
+}

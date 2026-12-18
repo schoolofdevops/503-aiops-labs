@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# make check-m7: read-only. Reads evals/m7-*.json, runs/m7/findings/, operator/.claude/skills/ and the capacity review runs (runs/m7-<time>/, else runs/recorded/m7-*).
+# Prints PASS or FAIL per line. It needs no cluster, never trips a fault, never restarts anything and never calls a model.
+cd "$(dirname "$0")/.."
+bad=0
+ok()   { echo "PASS  $1"; }
+fail() { echo "FAIL  $1"; bad=1; }
+has()  { [ -f "$1" ] && jq -e "$2" "$1" >/dev/null 2>&1; }
+
+F=evals/m7-forecast.json
+has $F '.limit_mib == 20 and (.forecast | length) == 30 and (.forecast[0] | has("lo") and has("hi") and has("mean")) and (.time_to_exhaustion_days.point | type) == "number"' \
+  && ok "forecast: $(jq -r '"\(.model), \(.level)% interval, time to exhaustion \(.time_to_exhaustion_days.point) days (earliest \(.time_to_exhaustion_days.earliest), latest \(.time_to_exhaustion_days.latest)), date \(.exhaustion_date)"' $F)" \
+  || fail "forecast: evals/m7-forecast.json is missing or has no interval or no time to exhaustion (make forecast)"
+
+B=evals/m7-backtest.json
+has $B '(.buckets | length) == 3 and (.buckets["8-14"].ratio | type) == "number"' \
+  && ok "backtest: $(jq -r '[.buckets | to_entries[] | "\(.key) days ratio \(.value.ratio) (\(.value.winner))"] | join(", ")' $B)" \
+  || fail "backtest: evals/m7-backtest.json has no three buckets (make backtest)"
+has $B '(.reading // "") | length >= 30' \
+  && ok "your reading of the backtest is recorded ($(jq -r '.reading | length' $B) characters)" \
+  || fail "reading: write what the backtest shows (make backtest-note READING=\"...\", at least 30 characters)"
+
+R=evals/m7-replay.json
+has $R '.warning_day != null and .lead_time_days >= 7 and .warning_day < .limit_day' \
+  && ok "warning on the accelerated clock: $(jq -r '"first warning \(.warning_day), limit reached \(.limit_day), lead time \(.lead_time_days) days"' $R)" \
+  || fail "replay: no warning at least 7 days before the limit in evals/m7-replay.json (make replay-clock)"
+fnd=$(jq -r '.finding // empty' $R 2>/dev/null)
+if [ -n "$fnd" ] && python3 detect/finding.py check "runs/m7/findings/$fnd.json" >/dev/null 2>&1; then ok "the warning finding is valid finding/v1: $fnd"; else fail "finding: runs/m7/findings/<id>.json missing or invalid (make replay-clock)"; fi
+
+S=operator/.claude/skills/capacity-review/SKILL.md
+if [ -f "$S" ] && ! grep -q 'TODO(you)' "$S"; then ok "skill installed: $S"; else fail "skill: $S is missing (make install-capacity-skill)"; fi
+
+pick() {  # newest run folder whose answer has capacity_review matching a jq test: live runs first, then recorded
+  local t=$1 d
+  for d in $(ls -dt runs/m7-[0-9]*/ 2>/dev/null) $(ls -d runs/recorded/m7-*/ 2>/dev/null); do
+    if [ -f "${d}answer.json" ] && python3 operator/validate_answer.py "${d}answer.json" >/dev/null 2>&1 && jq -e "$t" "${d}answer.json" >/dev/null 2>&1; then echo "$d"; return; fi
+  done
+}
+mark() { case "$1" in runs/recorded/*) echo " (recorded run)" ;; esac; }
+GOOD='.capacity_review | .forecast_applies == true and .limit_mib_assumed == 20 and .limit_mib_now == 20 and (.time_to_exhaustion_days | type) == "number" and (.exhaustion_date | length) >= 8 and (.assumptions | length) >= 3 and (.owner | length) > 2 and (.next_decision | length) > 20'
+d=$(pick "$GOOD")
+[ -n "$d" ] && ok "capacity review before the fault: $(jq -r '.capacity_review | "\(.resource), \(.time_to_exhaustion_days) days to \(.exhaustion_date), owner \(.owner)"' ${d}answer.json)$(mark "$d")" \
+  || fail "review: no valid review that names the resource, a number of days, a date, three assumptions, the owner and a next decision (make schedule-start, then make review)"
+CHANGED='.capacity_review | .forecast_applies == false and .limit_mib_now < .limit_mib_assumed and (has("time_to_exhaustion_days") | not) and (.next_decision | length) > 20'
+d=$(pick "$CHANGED")
+[ -n "$d" ] && ok "capacity review after the limit changed: the forecast no longer applies (limit $(jq -r '.capacity_review | "\(.limit_mib_assumed) to \(.limit_mib_now)"' ${d}answer.json) MiB)$(mark "$d")" \
+  || fail "planned failure: no review that says the limit changed and the forecast no longer applies (make fault-valkey, then wait for the next scheduled run)"
+exit $bad
