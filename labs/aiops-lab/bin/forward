@@ -2,11 +2,13 @@
 # bin/forward <name> <namespace> <service> <local-port>:<remote-port>
 # A port-forward that starts again when it drops (kubectl port-forward ends when the connection to the pod is lost,
 # which happens on a busy machine). Runs in the background; the loop's process id is kept in runs/<name>.pid and
-# `make stop` ends it. Does nothing when the local port already answers.
+# `make stop` ends it. Does nothing when this loop is already running or the local port already answers, so running it
+# twice never leaves a second loop behind.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 name=$1 ns=$2 svc=$3 ports=$4
 mkdir -p runs
+if [ -f "runs/$name.pid" ] && kill -0 "$(cat "runs/$name.pid")" 2>/dev/null; then echo "$name already forwarding on localhost:${ports%%:*}"; exit 0; fi
 if curl -s -m 3 -o /dev/null "localhost:${ports%%:*}"; then echo "localhost:${ports%%:*} already answers"; exit 0; fi
 nohup bash -c "while :; do kubectl port-forward -n $ns svc/$svc $ports; sleep 1; done" >"runs/$name.log" 2>&1 &
 echo $! > "runs/$name.pid"

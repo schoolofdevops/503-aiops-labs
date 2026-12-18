@@ -48,7 +48,7 @@ orders:         ## a short burst of test orders: make orders N=12 (default 8, fo
 	@bin/place-orders $(N)
 
 stop:           ## stop the load and the port-forwards this Makefile started
-	@for f in runs/load.pid runs/port-forward.pid runs/grafana.pid runs/sample.pid runs/alertmanager.pid runs/sink.pid; do [ -f $$f ] && { pkill -P $$(cat $$f) 2>/dev/null; kill $$(cat $$f) 2>/dev/null; }; rm -f $$f; done; echo stopped
+	@for f in runs/load.pid runs/port-forward.pid runs/grafana.pid runs/sample.pid runs/alertmanager.pid runs/sink.pid; do [ -f $$f ] && { p=$$(cat $$f); c=$$(pgrep -P $$p 2>/dev/null); kill $$p $$c 2>/dev/null; }; rm -f $$f; done; echo stopped
 
 fault-payment:  ## trip paymentFailure at 100%
 	bin/fault paymentFailure 100%

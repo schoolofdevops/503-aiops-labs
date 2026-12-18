@@ -19,13 +19,11 @@ for the person who takes the page. You do not find the root cause and you change
 
 ## Evidence required
 
-TODO(you): list the evidence this skill must have before it names a failing call. Write three to five bullet points. For each one say
-which command or field provides it, for example "the edge caller to callee in `calls_between_these_services`". Delete this line.
+TODO(you): replace this whole line with three to five bullet points: the evidence this skill must have before it names a failing call, and which command or field provides each (for example "the edge caller to callee in `calls_between_these_services`").
 
 ## Hand over when
 
-TODO(you): list the cases in which the skill must stop and hand the incident to a person instead of naming a failing call.
-Write three or four bullet points, each one a condition you can check in the incident. Delete this line.
+TODO(you): replace this whole line with three to five bullet points: the cases in which the skill must stop and hand the incident to a person instead of naming a failing call, each one a condition you can check in the incident.
 
 ## Answer
 
