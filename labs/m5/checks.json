@@ -1,0 +1,98 @@
+{
+  "checks": [
+    {
+      "id": "offline-tests",
+      "describe": "the replay, the correlator and the comparison pass their offline tests",
+      "run": "cd labs/aiops-lab && python3 correlate/test_m5.py 2>&1 | tail -3",
+      "assert": {"contains": "OK"},
+      "weight": 1,
+      "hint": "python3 correlate/test_m5.py from labs/aiops-lab. A failure names the test. If correlate/correlate.json was edited, the tests read it: restore min_shared_terms to 0 or 1."
+    },
+    {
+      "id": "alertmanager-running",
+      "describe": "Alertmanager v0.35.1 and its sink run in one pod, both containers ready",
+      "run": "kubectl get deployment alertmanager -n observability -o wide",
+      "assert": {"matches": "1/1[\\s\\S]*alertmanager:v0\\.35\\.1"},
+      "weight": 2,
+      "needs": "live",
+      "hint": "make alertmanager from labs/aiops-lab. kubectl describe pod -n observability -l app=alertmanager shows the Events: an image pull that is slow on the first run, or a config error (kubectl logs deploy/alertmanager -c alertmanager -n observability)."
+    },
+    {
+      "id": "naive-count",
+      "describe": "the naive stage turned 40 alerts into at least 30 notifications",
+      "run": "cd labs/aiops-lab && bin/check-m5",
+      "assert": {"contains": "PASS  naive rules: 40 alerts became"},
+      "weight": 2,
+      "needs": "live",
+      "hint": "make burst RULES=naive with group_by ['...'] in correlate/alertmanager.yml. evals/m5-noise.json holds the counts. A first replay can fail if the port-forwards (9093, 9094) are down: make alertmanager starts them."
+    },
+    {
+      "id": "grouping-count",
+      "describe": "after the one edit, grouping and a silence cut the notifications by more than half",
+      "run": "cd labs/aiops-lab && bin/check-m5",
+      "assert": {"contains": "PASS  grouping and a silence:"},
+      "weight": 3,
+      "needs": "live",
+      "hint": "In correlate/alertmanager.yml comment out group_by: ['...'] and use group_by: ['journey'], then make burst RULES=naive STAGE=grouped SILENCE=shipping,quote. evals/m5-noise.json 'grouped' needs alerts_silenced 6."
+    },
+    {
+      "id": "burnrate-pages",
+      "describe": "the burn-rate stage sent two pages and inhibited the symptoms of the paged journeys",
+      "run": "cd labs/aiops-lab && bin/check-m5",
+      "assert": {"contains": "PASS  burn rate: 2 pages"},
+      "weight": 3,
+      "needs": "live",
+      "hint": "make burst RULES=burnrate SILENCE=shipping,quote. If the inhibited count is low, a ticket group was sent before the page arrived: group_wait of the tickets route must stay longer than the page's (20s against 5s)."
+    },
+    {
+      "id": "two-incidents",
+      "describe": "the correlator turned the burst into two incidents, payment and cart",
+      "run": "cd labs/aiops-lab && bin/check-m5",
+      "assert": {"contains": "PASS  the burst became two incidents"},
+      "weight": 3,
+      "hint": "make correlate reads runs/m5/latest-alerts.json from the last burst. With min_shared_terms 0 you get one incident; set 1 in correlate/correlate.json."
+    },
+    {
+      "id": "no-wrong-merge",
+      "describe": "no alert was merged into the wrong incident and neither real incident was missed",
+      "run": "cd labs/aiops-lab && bin/check-m5",
+      "assert": {"contains": "PASS  no wrong merge, no incident missed"},
+      "weight": 3,
+      "hint": "evals/m5-noise.json, key correlator: alerts_wrongly_merged and incidents_missed. Run make correlate after you narrow the rule."
+    },
+    {
+      "id": "planned-failure",
+      "describe": "the broad rule merged the cart into the payment incident before it was narrowed",
+      "run": "cd labs/aiops-lab && bin/check-m5",
+      "assert": {"contains": "PASS  planned failure seen"},
+      "weight": 1,
+      "hint": "evals/m5-noise.json keeps correlator_history. The first make correlate with min_shared_terms 0 should show one incident and 'missed cart'."
+    },
+    {
+      "id": "skill-installed",
+      "describe": "the triage-incident skill is installed with its evidence and hand-over rules written",
+      "run": "cd labs/aiops-lab && bin/check-m5",
+      "assert": {"contains": "PASS  skill installed"},
+      "weight": 2,
+      "hint": "Fill in the two TODO(you) sections of operator/skills-template/triage-incident/SKILL.md (three or more bullets each), then make install-skill."
+    },
+    {
+      "id": "triage-summary",
+      "describe": "the agent's triage names checkout to payment as the failing call, injected in checkout",
+      "run": "cd labs/aiops-lab && bin/check-m5",
+      "assert": {"contains": "PASS  triage summary: failing call checkout to payment, injected in checkout"},
+      "weight": 3,
+      "needs": "live",
+      "hint": "make triage INCIDENT=inc-1 (the incident that holds checkout and payment). Read runs/m5-<time>/answer.json and tool-calls.jsonl: did it load the skill, run incidents show and ctx changes? Your Evidence required rules decide what it checks."
+    },
+    {
+      "id": "skill-loaded",
+      "describe": "the run loaded the skill through the Skill tool",
+      "run": "cd labs/aiops-lab && bin/check-m5",
+      "assert": {"contains": "PASS  the agent loaded the triage-incident skill"},
+      "weight": 1,
+      "needs": "live",
+      "hint": "operator/.claude/skills/triage-incident/SKILL.md must exist before the run (make install-skill). The hook allows only that one skill."
+    }
+  ]
+}

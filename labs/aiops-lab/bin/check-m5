@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# make check-m5: read-only. Reads evals/m5-noise.json, runs/m5/incidents.json, operator/.claude/skills/ and the latest triage run.
+# Prints PASS or FAIL per line. It needs no cluster, never trips a fault, never restarts anything and never calls a model.
+cd "$(dirname "$0")/.."
+bad=0
+ok()   { echo "PASS  $1"; }
+fail() { echo "FAIL  $1"; bad=1; }
+has()  { [ -f "$1" ] && jq -e "$2" "$1" >/dev/null 2>&1; }
+
+N=evals/m5-noise.json
+has $N '.naive.alerts_fired == 40 and .naive.notifications_delivered >= 30' \
+  && ok "naive rules: $(jq -r '"\(.naive.alerts_fired) alerts became \(.naive.notifications_delivered) notifications"' $N)" \
+  || fail "naive: evals/m5-noise.json has no naive stage with 40 alerts and at least 30 notifications (make burst RULES=naive)"
+has $N '.grouped.alerts_silenced == 6 and .grouped.notifications_delivered * 2 < .naive.notifications_delivered' \
+  && ok "grouping and a silence: $(jq -r '"\(.naive.notifications_delivered) notifications became \(.grouped.notifications_delivered), \(.grouped.alerts_silenced) alerts silenced"' $N)" \
+  || fail "grouping: expected fewer than half the naive notifications and 6 silenced alerts (edit group_by in correlate/alertmanager.yml, then make burst RULES=naive STAGE=grouped SILENCE=shipping,quote)"
+has $N '.burnrate.by_receiver.oncall == 2 and .burnrate.paged_alerts == 2 and .burnrate.alerts_inhibited >= 20' \
+  && ok "burn rate: $(jq -r '"\(.burnrate.by_receiver.oncall) pages for \(.burnrate.alerts_fired) alerts, \(.burnrate.alerts_inhibited) symptom alerts inhibited"' $N)" \
+  || fail "burn rate: expected 2 pages and at least 20 inhibited symptoms (make burst RULES=burnrate SILENCE=shipping,quote)"
+
+I=runs/m5/incidents.json
+has $I '(.incidents | length) == 2 and ([.incidents[] | select((.services | index("checkout")) and (.services | index("payment")) and ((.services | index("cart")) | not))] | length) == 1 and ([.incidents[] | select((.services | index("cart")) and ((.services | index("checkout")) | not))] | length) == 1' \
+  && ok "the burst became two incidents: $(jq -r '[.incidents[] | "\(.id) with \(.alerts | length) alerts"] | join(", ")' $I)" \
+  || fail "incidents: expected one incident with checkout and payment and one with cart and without checkout (make correlate; set min_shared_terms to 1 in correlate/correlate.json)"
+has $N '.correlator.incidents_missed == [] and .correlator.alerts_wrongly_merged == 0' \
+  && ok "no wrong merge, no incident missed" \
+  || fail "scoring: $(jq -r '"missed \(.correlator.incidents_missed // "?"), wrongly merged \(.correlator.alerts_wrongly_merged // "?")"' $N 2>/dev/null)"
+has $N '[.correlator_history[]? | select((.incidents_missed | length) > 0 or .alerts_wrongly_merged > 0)] | length >= 1' \
+  && ok "planned failure seen: a broader rule merged the cart into the payment incident, and you narrowed it" \
+  || fail "planned failure: run make correlate once with min_shared_terms 0 before you narrow it"
+
+S=operator/.claude/skills/triage-incident/SKILL.md
+if [ -f "$S" ] && ! grep -q 'TODO(you)' "$S" \
+   && [ "$(awk '/^## Evidence required/{f=1;next}/^## /{f=0}f&&/^- /' "$S" | wc -l)" -ge 3 ] \
+   && [ "$(awk '/^## Hand over when/{f=1;next}/^## /{f=0}f&&/^- /' "$S" | wc -l)" -ge 3 ]; then
+  ok "skill installed: $S has at least 3 evidence rules and 3 hand-over rules"
+else fail "skill: $S is missing, still has TODO(you), or has fewer than 3 bullets under Evidence required or Hand over when"; fi
+
+run=$(ls -dt runs/m5-[0-9]*/ 2>/dev/null | head -1); mark=""
+if [ -z "$run" ]; then run=runs/recorded/m5-triage/; mark=" (recorded run)"; fi
+if [ -n "$run" ] && [ -f "${run}answer.json" ] && python3 operator/validate_answer.py "${run}answer.json" >/dev/null 2>&1; then
+  if jq -e '.failing_call.from == "checkout" and .failing_call.to == "payment" and .injected_in == "checkout"' "${run}answer.json" >/dev/null 2>&1; then
+    ok "triage summary: failing call checkout to payment, injected in checkout ($(jq -r '"\(.incident // "?"), verdict \(.verdict)"' "${run}answer.json"))$mark"
+  else fail "triage: failing_call must be checkout to payment and injected_in checkout; read ${run}answer.json"; fi
+  if grep -q '"tool": "Skill"' "${run}tool-calls.jsonl" 2>/dev/null; then ok "the agent loaded the triage-incident skill$mark"; else fail "the run did not load the skill: check operator/.claude/skills/ (make install-skill)"; fi
+  if ! grep -q '"denied"' "${run}tool-calls.jsonl" 2>/dev/null; then ok "no tool call was refused"; else ok "the hook refused $(grep -c '"denied"' "${run}tool-calls.jsonl") call(s); read ${run}tool-calls.jsonl"; fi
+else fail "triage: no valid answer in runs/m5-<time>/ (make install-skill, then make triage INCIDENT=inc-1)"; fi
+exit $bad

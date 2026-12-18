@@ -45,6 +45,10 @@ def bash_reason(cmd):
         if len(tokens) > 4 or not all(WORD.match(t) for t in tokens[2:]):
             return "ctx: arguments must be at most two plain words"
         return None
+    if tokens[0] == "incidents":     # module 5: the incidents the correlator made, read only
+        if tokens[1:] == ["list"] or (len(tokens) == 3 and tokens[1] == "show" and WORD.match(tokens[2])):
+            return None
+        return "incidents: only list, or show <id>"
     if tokens[0] == "recheck":
         if len(tokens) != 2 or not WORD.match(tokens[1]):
             return "recheck: one service name"
@@ -77,7 +81,7 @@ def bash_reason(cmd):
             else:
                 return "curl: only GET requests to the Grafana data source proxy on localhost:3000 are allowed (%s)" % t[:40]
         return None if urls == 1 else "curl: exactly one URL is needed"
-    return "only ctx (read commands), recheck, sql and curl to the Grafana API are allowed through Bash"
+    return "only ctx (read commands), incidents, recheck, sql and curl to the Grafana API are allowed through Bash"
 
 
 call = json.load(sys.stdin)
@@ -88,6 +92,11 @@ reason = None
 if name == "Bash":
     reason = bash_reason(call.get("tool_input", {}).get("command", ""))
     if reason is None:
+        sys.exit(0)
+elif name == "Skill":                  # module 5: one skill, the one the run was started for
+    if call.get("tool_input", {}).get("skill") != "triage-incident":
+        reason = "only the triage-incident skill may be loaded in this run"
+    else:
         sys.exit(0)
 elif name == "StructuredOutput":      # how Claude Code hands back the answer in the required format; it is not a data tool
     sys.exit(0)

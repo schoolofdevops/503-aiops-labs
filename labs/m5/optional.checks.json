@@ -1,0 +1,31 @@
+{
+  "checks": [
+    {
+      "id": "five-grouping-runs",
+      "describe": "five agent groupings were compared with each other and with the rules",
+      "run": "cd labs/aiops-lab && jq -r '.runs' evals/m5-consistency.json",
+      "assert": {"matches": "^5$"},
+      "weight": 1,
+      "needs": "live",
+      "hint": "make group-agent needs make burst and make correlate first, and a signed-in agent (make check-agent). evals/m5-consistency.json is written at the end."
+    },
+    {
+      "id": "agreement-recorded",
+      "describe": "the agreement between runs is a number between 0 and 1",
+      "run": "cd labs/aiops-lab && jq -r '.agreement_between_runs.lowest' evals/m5-consistency.json",
+      "assert": {"matches": "^(0(\\.[0-9]+)?|1(\\.0+)?)$"},
+      "weight": 1,
+      "needs": "live",
+      "hint": "Read evals/m5-consistency.json: agreement_between_runs holds the lowest and highest agreement over the ten pairs of runs."
+    },
+    {
+      "id": "keep-running",
+      "describe": "Keep runs in its own namespace (needs 16 GB)",
+      "run": "kubectl get pods -n keep",
+      "assert": {"contains": "Running"},
+      "weight": 1,
+      "needs": "live-16gb",
+      "hint": "helm status keep -n keep, then kubectl describe pod -n keep for the Events. On an 8 GB machine skip this section."
+    }
+  ]
+}

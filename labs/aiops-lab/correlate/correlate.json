@@ -1,0 +1,8 @@
+{
+  "window_s": 180,
+  "topology_hops": 1,
+  "min_shared_terms": 0,
+  "min_alerts": 2,
+  "stop_words": ["post", "get", "api", "13", "internal", "failed", "to", "the", "a", "from", "of", "on", "no", "i", "o", "could", "cannot",
+                 "upstream", "returned", "500", "dial", "tcp", "connect", "connection", "error", "errors", "recorded", "requests", "zero"]
+}

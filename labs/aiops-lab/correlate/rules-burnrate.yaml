@@ -1,0 +1,15 @@
+# correlate/rules-burnrate.yaml: page on what users feel. The objective is 99.9 percent of checkout requests succeed.
+# The error budget is the 0.1 percent allowed to fail. Burn rate is how many times faster than allowed the budget is being spent.
+# Page level from the Google SRE Workbook (table 5-8): burn rate 14.4 over 1 hour AND over 5 minutes. The short window makes the alert stop soon after recovery.
+# The per-service symptom rules stay, but they are tickets now (rules-naive.yaml with severity: ticket).
+groups:
+  - name: checkout-slo
+    rules:
+      - record: journey:checkout_error_ratio:rate5m
+        expr: sum(rate(traces_spanmetrics_calls_total{service="frontend",span_name="POST /api/checkout",span_kind="SPAN_KIND_SERVER",status_code="STATUS_CODE_ERROR"}[5m])) / sum(rate(traces_spanmetrics_calls_total{service="frontend",span_name="POST /api/checkout",span_kind="SPAN_KIND_SERVER"}[5m]))
+      - record: journey:checkout_error_ratio:rate1h
+        expr: sum(rate(traces_spanmetrics_calls_total{service="frontend",span_name="POST /api/checkout",span_kind="SPAN_KIND_SERVER",status_code="STATUS_CODE_ERROR"}[1h])) / sum(rate(traces_spanmetrics_calls_total{service="frontend",span_name="POST /api/checkout",span_kind="SPAN_KIND_SERVER"}[1h]))
+      - alert: SLOBurnFast
+        expr: journey:checkout_error_ratio:rate1h > (14.4 * 0.001) and journey:checkout_error_ratio:rate5m > (14.4 * 0.001)
+        labels: {severity: page, kind: slo, journey: checkout}
+        annotations: {summary: "checkout is spending its error budget 14.4 times too fast"}

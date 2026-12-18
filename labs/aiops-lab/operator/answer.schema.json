@@ -158,6 +158,61 @@
           }
         }
       }
+    },
+    "incident": {
+      "type": "string",
+      "description": "the incident id that was triaged, for example inc-1"
+    },
+    "failing_call": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "from",
+        "to"
+      ],
+      "description": "the one call between two services that is failing: from is the caller, to is the callee",
+      "properties": {
+        "from": {
+          "type": "string"
+        },
+        "to": {
+          "type": "string"
+        }
+      }
+    },
+    "injected_in": {
+      "type": "string",
+      "description": "the service in which the fault sits (where the failing call is made or served), or unknown"
+    },
+    "handover": {
+      "type": "string",
+      "maxLength": 300,
+      "description": "who should take this incident and what they need, or none"
+    },
+    "groups": {
+      "type": "array",
+      "maxItems": 12,
+      "description": "alerts grouped into incidents, when the question asks for grouping",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "alert_ids"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "alert_ids": {
+            "type": "array",
+            "maxItems": 60,
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
     }
   }
 }

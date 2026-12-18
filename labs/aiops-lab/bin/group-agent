@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# bin/group-agent [N]   ask the agent N times (default 5) to group the same alerts, then compare the groupings with each other and with the rules.
+# The alerts are in the question, so the run needs no tool (SURFACE=none). Needs runs/m5/latest-alerts.json (make burst) and runs/m5/incidents.json (make correlate).
+set -uo pipefail
+cd "$(dirname "$0")/.."
+n=${1:-5}
+q=$(python3 correlate/compare.py prompt) || exit 1
+dirs=()
+for i in $(seq "$n"); do
+  echo "--- run $i of $n"
+  SURFACE=none RUN_PREFIX=m5-group bin/operator "$q" | tail -4
+  dirs+=("$(ls -dt runs/m5-group-*/ | head -1)")
+done
+echo
+python3 correlate/compare.py compare "${dirs[@]}"

@@ -7,7 +7,7 @@ WAIT := 10m
 USERS := 5
 N := 8
 
-.PHONY: check-tools check-agent cluster prep catch-up-m2 up-shop port-forward load stop fault-payment fault-list fault-clear check-m1 orders operator-setup grafana telemetry telemetry-down export-window check-m2 catch-up-m3 topology bad-deploy undo-bad-deploy check-mcp check-m3 score-threshold score-seasonal score-sweep ml-prepared ml-live sample learn fault-leak leak normal-deploy undo-normal-deploy watch watch-only rewatch four-ways check-m4 catch-up-m4
+.PHONY: check-tools check-agent cluster prep catch-up-m2 up-shop port-forward load stop fault-payment fault-list fault-clear check-m1 orders operator-setup grafana telemetry telemetry-down export-window check-m2 catch-up-m3 topology bad-deploy undo-bad-deploy check-mcp check-m3 score-threshold score-seasonal score-sweep ml-prepared ml-live sample learn fault-leak leak normal-deploy undo-normal-deploy watch watch-only rewatch four-ways check-m4 catch-up-m4 alertmanager alertmanager-down burst noise-table correlate install-skill triage group-agent check-m5 catch-up-m5 test-m5
 BAD_CPU := 10m
 # module 4: the detectors run on the host from files; each command lists its own Python packages and needs no project install
 PY4 := uv run --no-project --with numpy --with "pandas<3" --with pyarrow --with statsmodels==0.15.0
@@ -48,7 +48,7 @@ orders:         ## a short burst of test orders: make orders N=12 (default 8, fo
 	@bin/place-orders $(N)
 
 stop:           ## stop the load and the port-forwards this Makefile started
-	@for f in runs/load.pid runs/port-forward.pid runs/grafana.pid runs/sample.pid; do [ -f $$f ] && { pkill -P $$(cat $$f) 2>/dev/null; kill $$(cat $$f) 2>/dev/null; }; rm -f $$f; done; echo stopped
+	@for f in runs/load.pid runs/port-forward.pid runs/grafana.pid runs/sample.pid runs/alertmanager.pid runs/sink.pid; do [ -f $$f ] && { pkill -P $$(cat $$f) 2>/dev/null; kill $$(cat $$f) 2>/dev/null; }; rm -f $$f; done; echo stopped
 
 fault-payment:  ## trip paymentFailure at 100%
 	bin/fault paymentFailure 100%
@@ -173,3 +173,56 @@ catch-up-m4:    ## the starting state of M4: M3's state, ctx on the agent's allo
 	@mkdir -p data/live runs/findings evals
 	@rm -f data/live/samples.jsonl data/live/baseline.json data/live/emitted.json
 	@test -f data/seed/metrics-14d.parquet && echo "seeded history in place: data/seed/metrics-14d.parquet" || { echo "data/seed/metrics-14d.parquet is missing: pull the labs repository again"; exit 1; }
+
+# module 5: alert noise and triage. Alertmanager and its webhook sink run in the observability namespace; the replay and the correlator run on the host.
+RULES := naive
+SILENCE :=
+STAGE :=
+INCIDENT := inc-1
+
+alertmanager:   ## module 5: install Alertmanager (v0.35.1) and its webhook sink from correlate/ and telemetry/, with a restart, so it starts empty
+	kubectl create configmap alertmanager-config -n observability --from-file=alertmanager.yml=correlate/alertmanager.yml --dry-run=client -o yaml | kubectl apply -f -
+	kubectl create configmap alertmanager-sink -n observability --from-file=sink.py=correlate/sink.py --dry-run=client -o yaml | kubectl apply -f -
+	kubectl apply -f telemetry/alertmanager.yaml
+	kubectl rollout restart deployment/alertmanager -n observability
+	kubectl rollout status deployment/alertmanager -n observability --timeout=3m
+	@bin/forward alertmanager observability alertmanager 9093:9093
+	@bin/forward sink observability alertmanager 9094:9094
+
+alertmanager-down: ## module 5: remove Alertmanager and the sink
+	-kubectl delete -f telemetry/alertmanager.yaml --ignore-not-found
+	-kubectl delete configmap alertmanager-config alertmanager-sink -n observability --ignore-not-found
+
+burst:          ## module 5: apply correlate/alertmanager.yml (restart, so it starts empty), replay the 40-alert burst and count. make burst RULES=naive|burnrate [SILENCE=shipping,quote] [STAGE=name]
+	@$(MAKE) --no-print-directory alertmanager >/dev/null && echo "Alertmanager restarted with correlate/alertmanager.yml"
+	python3 correlate/burst.py replay --rules $(RULES) $(if $(SILENCE),--silence $(SILENCE)) $(if $(STAGE),--stage $(STAGE))
+
+noise-table:    ## module 5: the counts of every stage side by side
+	@python3 correlate/burst.py table
+
+correlate:      ## module 5: group the alerts of the last replay into incidents (correlate/correlate.json), then score the result against the known truth
+	python3 correlate/correlate.py run
+	python3 correlate/correlate.py score
+
+install-skill:  ## module 5: install your finished operator/skills-template/triage-incident/SKILL.md where the agent finds it. make install-skill PREPARED=1 installs the supplied one
+	bin/install-skill triage-incident $(if $(PREPARED),--prepared)
+
+triage:         ## module 5: the agent triages one incident with the triage-incident skill. make triage INCIDENT=inc-1
+	SURFACE=triage RUN_PREFIX=m5 bin/operator "Triage incident $(INCIDENT). Use the triage-incident skill."
+
+group-agent:    ## module 5 (optional): the agent groups the same alerts five times; compare the groupings with each other and with the rules
+	bin/group-agent 5
+
+check-m5:       ## read-only: PASS or FAIL per line. Never trips a fault, restarts anything or calls a model
+	@bin/check-m5
+
+test-m5:        ## module 5: offline tests of the replay, the correlator and the comparison. Needs no cluster and no network
+	python3 correlate/test_m5.py
+
+catch-up-m5:    ## the starting state of M5: M3's state, the topology file, no old counts or incidents. Keeps your own evals/ of other modules
+	@$(MAKE) --no-print-directory catch-up-m3
+	@if [ -f context/topology.json ]; then echo "topology in place: $$(jq -r '.edges | length' context/topology.json) edges"; \
+	  else echo "no context/topology.json: placing orders and building it"; $(MAKE) --no-print-directory orders N=12; sleep 60; bin/topology build; fi
+	@test -f data/seed/alert-burst.json && echo "alert burst in place: data/seed/alert-burst.json" || { echo "data/seed/alert-burst.json is missing: pull the labs repository again"; exit 1; }
+	@mkdir -p runs/m5 evals && rm -f runs/m5/* evals/m5-noise.json
+	@sed -i.bak 's/"min_shared_terms": [0-9]*/"min_shared_terms": 0/' correlate/correlate.json && rm -f correlate/correlate.json.bak && echo "correlator reset to its starting settings"

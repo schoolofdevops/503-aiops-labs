@@ -1,0 +1,98 @@
+{
+  "verdict": "answered",
+  "incident": "inc-1",
+  "summary": "Users get HTTP 500s on checkout (POST /api/checkout), and the checkout error budget is burning 213.8 times too fast over 5 minutes. Start in checkout: its call to payment Charge fails with 'name resolver error: produced zero addresses', and payment shows only a drop in requests with no errors, so the problem is in how checkout reaches payment. No changes were recorded for either service in the last 60 minutes; I did not check DNS, the payment Service/Endpoints, or checkout's config.",
+  "service": "checkout",
+  "value": 213.8,
+  "failing_call": {
+    "from": "checkout",
+    "to": "payment"
+  },
+  "injected_in": "checkout",
+  "handover": "checkout-team (active, verified 2026-11-20): checkout cannot resolve the payment address ('produced zero addresses'). Check the payment address checkout is configured with and whether that name resolves. No change id was recorded in the last 60 minutes.",
+  "dependencies": [
+    {
+      "service": "payment",
+      "relation": "callee",
+      "requests": 14
+    },
+    {
+      "service": "frontend",
+      "relation": "caller",
+      "requests": 14
+    }
+  ],
+  "owners": [
+    {
+      "service": "checkout",
+      "owner": "checkout-team",
+      "last_verified": "2026-11-20",
+      "stale": false,
+      "note": "owner_active true, source: quarterly ownership review, 28 days old, tier-1"
+    }
+  ],
+  "recent_changes": [],
+  "evidence": [
+    {
+      "id": "e1",
+      "kind": "state",
+      "query": "incidents show inc-1",
+      "finding": "calls_between_these_services has the edge checkout -> payment (14 requests), plus frontend -> checkout and frontend-proxy -> frontend."
+    },
+    {
+      "id": "e2",
+      "kind": "log",
+      "query": "incidents show inc-1",
+      "finding": "error_text: 'failed to charge card: could not charge the card: rpc error: code = Unavailable desc = name resolver error: produced zero addresses'. The address for payment does not resolve."
+    },
+    {
+      "id": "e3",
+      "kind": "event",
+      "query": "incidents show inc-1",
+      "finding": "payment's only alert is RequestRateDrop on Charge (at_s 80). Error text: 'requests to Charge dropped to zero, no errors recorded'. Payment is not being reached, and it is not failing."
+    },
+    {
+      "id": "e4",
+      "kind": "event",
+      "query": "incidents show inc-1",
+      "finding": "Errors start at checkout (HighErrorRate PlaceOrder at_s 5, DownstreamErrors Charge at_s 20) and spread to frontend and frontend-proxy. SLOBurnFast on frontend is the only alert not inhibited."
+    },
+    {
+      "id": "e5",
+      "kind": "metric",
+      "query": "incidents show inc-1",
+      "finding": "slo_detail: the checkout error budget burns 22.4 times too fast over 1 hour and 213.8 times over 5 minutes."
+    },
+    {
+      "id": "e6",
+      "kind": "state",
+      "query": "ctx changes 60 checkout",
+      "finding": "count 0, no changes recorded for checkout in the last 60 minutes."
+    },
+    {
+      "id": "e7",
+      "kind": "state",
+      "query": "ctx changes 60 payment",
+      "finding": "count 0, no changes recorded for payment in the last 60 minutes."
+    },
+    {
+      "id": "e8",
+      "kind": "state",
+      "query": "ctx owner checkout",
+      "finding": "owner checkout-team, owner_active true, last_verified 2026-11-20, stale false, tier-1."
+    }
+  ],
+  "schema": "answer/v1",
+  "run": {
+    "id": "m5-20261218-093714",
+    "mode": "recorded",
+    "agent": "claude"
+  },
+  "tokens": {
+    "input": 93768,
+    "output": 2079
+  },
+  "cost_usd": 0.1576,
+  "duration_s": 25,
+  "turns": 9
+}

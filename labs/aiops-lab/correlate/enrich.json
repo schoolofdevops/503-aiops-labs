@@ -1,0 +1,6 @@
+{
+  "_about": "Enrichment: the label journey says which user journey an alert belongs to. The operation is checked first, then the service.",
+  "operation": {"POST /api/checkout": "checkout", "GET /api/orders/confirmation": "checkout", "GET /api/cart": "cart", "POST /api/cart": "cart"},
+  "service": {"checkout": "checkout", "payment": "checkout", "cart": "cart", "valkey-cart": "cart"},
+  "default": "other"
+}

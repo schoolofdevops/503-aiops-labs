@@ -1,0 +1,1700 @@
+{
+ "_about": "Synthetic alert burst: 40 symptom alerts from per-service rules, and the success series of the two user journeys. Made by correlate/make_burst.py",
+ "duration_s": 600,
+ "slo": 0.999,
+ "bucket_s": 30,
+ "alerts": [
+  {
+   "alertname": "HighErrorRate",
+   "service": "checkout",
+   "operation": "PlaceOrder",
+   "start_s": 5,
+   "error": "failed to charge card: could not charge the card: rpc error: code = Unavailable desc = name resolver error: produced zero addresses"
+  },
+  {
+   "alertname": "HighErrorRate",
+   "service": "cart",
+   "operation": "GetCart",
+   "start_s": 12,
+   "error": "failed to get cart: cart storage cannot be read: valkey-cart:6379 i/o timeout"
+  },
+  {
+   "alertname": "SpanErrorsSpike",
+   "service": "checkout",
+   "operation": "PlaceOrder",
+   "start_s": 12,
+   "error": "failed to charge card: could not charge the card: rpc error: code = Unavailable desc = name resolver error: produced zero addresses"
+  },
+  {
+   "alertname": "HighErrorRate",
+   "service": "frontend",
+   "operation": "POST /api/checkout",
+   "start_s": 15,
+   "error": "13 INTERNAL: failed to charge card: could not charge the card: rpc error: code = Unavailable desc = name resolver error: produced zero addresses"
+  },
+  {
+   "alertname": "HighErrorRate",
+   "service": "frontend",
+   "operation": "GET /api/cart",
+   "start_s": 18,
+   "error": "13 INTERNAL: failed to get cart: cart storage cannot be read: valkey-cart:6379 i/o timeout"
+  },
+  {
+   "alertname": "SpanErrorsSpike",
+   "service": "cart",
+   "operation": "GetCart",
+   "start_s": 20,
+   "error": "failed to get cart: cart storage cannot be read: valkey-cart:6379 i/o timeout"
+  },
+  {
+   "alertname": "DownstreamErrors",
+   "service": "checkout",
+   "operation": "Charge",
+   "start_s": 20,
+   "error": "failed to charge card: could not charge the card: rpc error: code = Unavailable desc = name resolver error: produced zero addresses"
+  },
+  {
+   "alertname": "HighErrorRate",
+   "service": "cart",
+   "operation": "AddItem",
+   "start_s": 25,
+   "error": "failed to get cart: cart storage cannot be read: valkey-cart:6379 i/o timeout"
+  },
+  {
+   "alertname": "HighErrorRate",
+   "service": "frontend-proxy",
+   "operation": "POST /api/checkout",
+   "start_s": 25,
+   "error": "upstream returned 500: failed to charge card: could not charge the card: rpc error: code = Unavailable desc = name resolver error: produced zero addresses"
+  },
+  {
+   "alertname": "HighErrorRate",
+   "service": "frontend-proxy",
+   "operation": "GET /api/cart",
+   "start_s": 28,
+   "error": "upstream returned 500: failed to get cart: cart storage cannot be read: valkey-cart:6379 i/o timeout"
+  },
+  {
+   "alertname": "SpanErrorsSpike",
+   "service": "frontend",
+   "operation": "POST /api/checkout",
+   "start_s": 30,
+   "error": "13 INTERNAL: failed to charge card: could not charge the card: rpc error: code = Unavailable desc = name resolver error: produced zero addresses"
+  },
+  {
+   "alertname": "HighLatencyP95",
+   "service": "shipping",
+   "operation": "GetQuote",
+   "start_s": 30,
+   "error": ""
+  },
+  {
+   "alertname": "SpanErrorsSpike",
+   "service": "frontend",
+   "operation": "GET /api/cart",
+   "start_s": 32,
+   "error": "13 INTERNAL: failed to get cart: cart storage cannot be read: valkey-cart:6379 i/o timeout"
+  },
+  {
+   "alertname": "HighLatencyP95",
+   "service": "cart",
+   "operation": "GetCart",
+   "start_s": 35,
+   "error": ""
+  },
+  {
+   "alertname": "HighLatencyP95",
+   "service": "checkout",
+   "operation": "PlaceOrder",
+   "start_s": 40,
+   "error": ""
+  },
+  {
+   "alertname": "HighErrorRate",
+   "service": "frontend",
+   "operation": "POST /api/cart",
+   "start_s": 40,
+   "error": "13 INTERNAL: failed to get cart: cart storage cannot be read: valkey-cart:6379 i/o timeout"
+  },
+  {
+   "alertname": "SpanErrorsSpike",
+   "service": "frontend-proxy",
+   "operation": "POST /api/checkout",
+   "start_s": 45,
+   "error": "upstream returned 500: failed to charge card: could not charge the card: rpc error: code = Unavailable desc = name resolver error: produced zero addresses"
+  },
+  {
+   "alertname": "HighLatencyP99",
+   "service": "shipping",
+   "operation": "GetQuote",
+   "start_s": 45,
+   "error": ""
+  },
+  {
+   "alertname": "SpanErrorsSpike",
+   "service": "frontend-proxy",
+   "operation": "GET /api/cart",
+   "start_s": 48,
+   "error": "upstream returned 500: failed to get cart: cart storage cannot be read: valkey-cart:6379 i/o timeout"
+  },
+  {
+   "alertname": "HighLatencyP95",
+   "service": "cart",
+   "operation": "AddItem",
+   "start_s": 50,
+   "error": ""
+  },
+  {
+   "alertname": "HighLatencyP95",
+   "service": "frontend",
+   "operation": "POST /api/checkout",
+   "start_s": 55,
+   "error": ""
+  },
+  {
+   "alertname": "HighLatencyP95",
+   "service": "frontend",
+   "operation": "GET /api/cart",
+   "start_s": 58,
+   "error": ""
+  },
+  {
+   "alertname": "HighLatencyP99",
+   "service": "cart",
+   "operation": "GetCart",
+   "start_s": 60,
+   "error": ""
+  },
+  {
+   "alertname": "HighLatencyP99",
+   "service": "checkout",
+   "operation": "PlaceOrder",
+   "start_s": 65,
+   "error": ""
+  },
+  {
+   "alertname": "HighLatencyP95",
+   "service": "frontend-proxy",
+   "operation": "POST /api/checkout",
+   "start_s": 70,
+   "error": ""
+  },
+  {
+   "alertname": "HighLatencyP95",
+   "service": "frontend-proxy",
+   "operation": "GET /api/cart",
+   "start_s": 75,
+   "error": ""
+  },
+  {
+   "alertname": "HighLatencyP95",
+   "service": "shipping",
+   "operation": "ShipOrder",
+   "start_s": 75,
+   "error": ""
+  },
+  {
+   "alertname": "RequestRateDrop",
+   "service": "payment",
+   "operation": "Charge",
+   "start_s": 80,
+   "error": "requests to Charge dropped to zero, no errors recorded"
+  },
+  {
+   "alertname": "HighLatencyP99",
+   "service": "frontend",
+   "operation": "GET /api/cart",
+   "start_s": 85,
+   "error": ""
+  },
+  {
+   "alertname": "HighLatencyP99",
+   "service": "frontend",
+   "operation": "POST /api/checkout",
+   "start_s": 90,
+   "error": ""
+  },
+  {
+   "alertname": "HighLatencyP99",
+   "service": "shipping",
+   "operation": "ShipOrder",
+   "start_s": 95,
+   "error": ""
+  },
+  {
+   "alertname": "HighErrorRate",
+   "service": "frontend",
+   "operation": "GET /api/orders/confirmation",
+   "start_s": 100,
+   "error": "13 INTERNAL: failed to charge card: could not charge the card: rpc error: code = Unavailable desc = name resolver error: produced zero addresses"
+  },
+  {
+   "alertname": "HighLatencyP95",
+   "service": "product-catalog",
+   "operation": "GetProduct",
+   "start_s": 100,
+   "error": ""
+  },
+  {
+   "alertname": "HighErrorRate",
+   "service": "email",
+   "operation": "send_order_confirmation",
+   "start_s": 110,
+   "error": "smtp: temporary failure from the mail relay"
+  },
+  {
+   "alertname": "RequestRateDrop",
+   "service": "frontend",
+   "operation": "POST /api/checkout",
+   "start_s": 120,
+   "error": ""
+  },
+  {
+   "alertname": "HighLatencyP95",
+   "service": "currency",
+   "operation": "Convert",
+   "start_s": 130,
+   "error": ""
+  },
+  {
+   "alertname": "HighLatencyP95",
+   "service": "quote",
+   "operation": "GetQuote",
+   "start_s": 140,
+   "error": ""
+  },
+  {
+   "alertname": "RequestRateDrop",
+   "service": "checkout",
+   "operation": "PlaceOrder",
+   "start_s": 150,
+   "error": ""
+  },
+  {
+   "alertname": "HighLatencyP99",
+   "service": "quote",
+   "operation": "GetQuote",
+   "start_s": 160,
+   "error": ""
+  },
+  {
+   "alertname": "HighLatencyP95",
+   "service": "image-provider",
+   "operation": "GET /images",
+   "start_s": 170,
+   "error": ""
+  }
+ ],
+ "sli": {
+  "checkout": {
+   "operation": "POST /api/checkout",
+   "series": [
+    [
+     -3600,
+     30,
+     0
+    ],
+    [
+     -3570,
+     31,
+     0
+    ],
+    [
+     -3540,
+     31,
+     0
+    ],
+    [
+     -3510,
+     27,
+     0
+    ],
+    [
+     -3480,
+     32,
+     0
+    ],
+    [
+     -3450,
+     32,
+     1
+    ],
+    [
+     -3420,
+     29,
+     0
+    ],
+    [
+     -3390,
+     30,
+     0
+    ],
+    [
+     -3360,
+     27,
+     0
+    ],
+    [
+     -3330,
+     28,
+     0
+    ],
+    [
+     -3300,
+     31,
+     0
+    ],
+    [
+     -3270,
+     31,
+     1
+    ],
+    [
+     -3240,
+     30,
+     1
+    ],
+    [
+     -3210,
+     27,
+     0
+    ],
+    [
+     -3180,
+     28,
+     0
+    ],
+    [
+     -3150,
+     32,
+     0
+    ],
+    [
+     -3120,
+     28,
+     0
+    ],
+    [
+     -3090,
+     30,
+     0
+    ],
+    [
+     -3060,
+     28,
+     0
+    ],
+    [
+     -3030,
+     31,
+     0
+    ],
+    [
+     -3000,
+     32,
+     0
+    ],
+    [
+     -2970,
+     29,
+     0
+    ],
+    [
+     -2940,
+     27,
+     1
+    ],
+    [
+     -2910,
+     28,
+     0
+    ],
+    [
+     -2880,
+     27,
+     0
+    ],
+    [
+     -2850,
+     29,
+     0
+    ],
+    [
+     -2820,
+     31,
+     0
+    ],
+    [
+     -2790,
+     28,
+     0
+    ],
+    [
+     -2760,
+     31,
+     1
+    ],
+    [
+     -2730,
+     32,
+     1
+    ],
+    [
+     -2700,
+     31,
+     0
+    ],
+    [
+     -2670,
+     27,
+     0
+    ],
+    [
+     -2640,
+     29,
+     0
+    ],
+    [
+     -2610,
+     27,
+     1
+    ],
+    [
+     -2580,
+     28,
+     0
+    ],
+    [
+     -2550,
+     28,
+     0
+    ],
+    [
+     -2520,
+     32,
+     0
+    ],
+    [
+     -2490,
+     29,
+     0
+    ],
+    [
+     -2460,
+     30,
+     0
+    ],
+    [
+     -2430,
+     27,
+     0
+    ],
+    [
+     -2400,
+     31,
+     0
+    ],
+    [
+     -2370,
+     27,
+     0
+    ],
+    [
+     -2340,
+     27,
+     0
+    ],
+    [
+     -2310,
+     30,
+     0
+    ],
+    [
+     -2280,
+     29,
+     0
+    ],
+    [
+     -2250,
+     30,
+     0
+    ],
+    [
+     -2220,
+     28,
+     0
+    ],
+    [
+     -2190,
+     27,
+     1
+    ],
+    [
+     -2160,
+     31,
+     0
+    ],
+    [
+     -2130,
+     27,
+     1
+    ],
+    [
+     -2100,
+     32,
+     0
+    ],
+    [
+     -2070,
+     29,
+     0
+    ],
+    [
+     -2040,
+     30,
+     0
+    ],
+    [
+     -2010,
+     29,
+     0
+    ],
+    [
+     -1980,
+     27,
+     0
+    ],
+    [
+     -1950,
+     27,
+     0
+    ],
+    [
+     -1920,
+     32,
+     1
+    ],
+    [
+     -1890,
+     31,
+     0
+    ],
+    [
+     -1860,
+     30,
+     0
+    ],
+    [
+     -1830,
+     27,
+     0
+    ],
+    [
+     -1800,
+     27,
+     0
+    ],
+    [
+     -1770,
+     28,
+     0
+    ],
+    [
+     -1740,
+     32,
+     0
+    ],
+    [
+     -1710,
+     32,
+     0
+    ],
+    [
+     -1680,
+     29,
+     0
+    ],
+    [
+     -1650,
+     29,
+     0
+    ],
+    [
+     -1620,
+     29,
+     1
+    ],
+    [
+     -1590,
+     29,
+     0
+    ],
+    [
+     -1560,
+     32,
+     0
+    ],
+    [
+     -1530,
+     29,
+     0
+    ],
+    [
+     -1500,
+     27,
+     0
+    ],
+    [
+     -1470,
+     31,
+     0
+    ],
+    [
+     -1440,
+     29,
+     0
+    ],
+    [
+     -1410,
+     31,
+     0
+    ],
+    [
+     -1380,
+     30,
+     0
+    ],
+    [
+     -1350,
+     29,
+     0
+    ],
+    [
+     -1320,
+     28,
+     0
+    ],
+    [
+     -1290,
+     31,
+     0
+    ],
+    [
+     -1260,
+     28,
+     0
+    ],
+    [
+     -1230,
+     30,
+     0
+    ],
+    [
+     -1200,
+     27,
+     0
+    ],
+    [
+     -1170,
+     28,
+     0
+    ],
+    [
+     -1140,
+     29,
+     0
+    ],
+    [
+     -1110,
+     30,
+     0
+    ],
+    [
+     -1080,
+     29,
+     0
+    ],
+    [
+     -1050,
+     31,
+     0
+    ],
+    [
+     -1020,
+     29,
+     0
+    ],
+    [
+     -990,
+     32,
+     0
+    ],
+    [
+     -960,
+     32,
+     0
+    ],
+    [
+     -930,
+     30,
+     0
+    ],
+    [
+     -900,
+     27,
+     0
+    ],
+    [
+     -870,
+     32,
+     0
+    ],
+    [
+     -840,
+     31,
+     0
+    ],
+    [
+     -810,
+     31,
+     0
+    ],
+    [
+     -780,
+     31,
+     0
+    ],
+    [
+     -750,
+     30,
+     0
+    ],
+    [
+     -720,
+     30,
+     0
+    ],
+    [
+     -690,
+     30,
+     0
+    ],
+    [
+     -660,
+     27,
+     0
+    ],
+    [
+     -630,
+     29,
+     0
+    ],
+    [
+     -600,
+     28,
+     0
+    ],
+    [
+     -570,
+     30,
+     1
+    ],
+    [
+     -540,
+     29,
+     0
+    ],
+    [
+     -510,
+     27,
+     1
+    ],
+    [
+     -480,
+     28,
+     0
+    ],
+    [
+     -450,
+     28,
+     1
+    ],
+    [
+     -420,
+     29,
+     0
+    ],
+    [
+     -390,
+     30,
+     0
+    ],
+    [
+     -360,
+     28,
+     0
+    ],
+    [
+     -330,
+     27,
+     0
+    ],
+    [
+     -300,
+     28,
+     0
+    ],
+    [
+     -270,
+     27,
+     0
+    ],
+    [
+     -240,
+     29,
+     1
+    ],
+    [
+     -210,
+     30,
+     1
+    ],
+    [
+     -180,
+     30,
+     0
+    ],
+    [
+     -150,
+     30,
+     0
+    ],
+    [
+     -120,
+     31,
+     0
+    ],
+    [
+     -90,
+     31,
+     0
+    ],
+    [
+     -60,
+     29,
+     1
+    ],
+    [
+     -30,
+     30,
+     0
+    ],
+    [
+     0,
+     32,
+     31
+    ],
+    [
+     30,
+     32,
+     31
+    ],
+    [
+     60,
+     30,
+     29
+    ],
+    [
+     90,
+     29,
+     28
+    ],
+    [
+     120,
+     32,
+     31
+    ],
+    [
+     150,
+     27,
+     26
+    ],
+    [
+     180,
+     27,
+     26
+    ],
+    [
+     210,
+     30,
+     29
+    ],
+    [
+     240,
+     30,
+     29
+    ],
+    [
+     270,
+     27,
+     26
+    ],
+    [
+     300,
+     30,
+     29
+    ],
+    [
+     330,
+     32,
+     31
+    ],
+    [
+     360,
+     29,
+     28
+    ],
+    [
+     390,
+     29,
+     28
+    ],
+    [
+     420,
+     28,
+     27
+    ],
+    [
+     450,
+     28,
+     27
+    ],
+    [
+     480,
+     32,
+     31
+    ],
+    [
+     510,
+     29,
+     28
+    ],
+    [
+     540,
+     32,
+     31
+    ],
+    [
+     570,
+     32,
+     31
+    ]
+   ]
+  },
+  "cart": {
+   "operation": "GET /api/cart",
+   "series": [
+    [
+     -3600,
+     152,
+     0
+    ],
+    [
+     -3570,
+     164,
+     0
+    ],
+    [
+     -3540,
+     147,
+     0
+    ],
+    [
+     -3510,
+     164,
+     0
+    ],
+    [
+     -3480,
+     143,
+     0
+    ],
+    [
+     -3450,
+     138,
+     0
+    ],
+    [
+     -3420,
+     148,
+     0
+    ],
+    [
+     -3390,
+     158,
+     0
+    ],
+    [
+     -3360,
+     135,
+     0
+    ],
+    [
+     -3330,
+     143,
+     0
+    ],
+    [
+     -3300,
+     158,
+     0
+    ],
+    [
+     -3270,
+     143,
+     0
+    ],
+    [
+     -3240,
+     164,
+     0
+    ],
+    [
+     -3210,
+     153,
+     0
+    ],
+    [
+     -3180,
+     154,
+     0
+    ],
+    [
+     -3150,
+     157,
+     1
+    ],
+    [
+     -3120,
+     157,
+     0
+    ],
+    [
+     -3090,
+     151,
+     0
+    ],
+    [
+     -3060,
+     143,
+     0
+    ],
+    [
+     -3030,
+     148,
+     0
+    ],
+    [
+     -3000,
+     157,
+     0
+    ],
+    [
+     -2970,
+     136,
+     0
+    ],
+    [
+     -2940,
+     148,
+     0
+    ],
+    [
+     -2910,
+     161,
+     0
+    ],
+    [
+     -2880,
+     135,
+     0
+    ],
+    [
+     -2850,
+     147,
+     0
+    ],
+    [
+     -2820,
+     156,
+     0
+    ],
+    [
+     -2790,
+     149,
+     0
+    ],
+    [
+     -2760,
+     146,
+     0
+    ],
+    [
+     -2730,
+     160,
+     0
+    ],
+    [
+     -2700,
+     143,
+     0
+    ],
+    [
+     -2670,
+     136,
+     0
+    ],
+    [
+     -2640,
+     155,
+     0
+    ],
+    [
+     -2610,
+     143,
+     0
+    ],
+    [
+     -2580,
+     162,
+     1
+    ],
+    [
+     -2550,
+     149,
+     0
+    ],
+    [
+     -2520,
+     149,
+     0
+    ],
+    [
+     -2490,
+     139,
+     0
+    ],
+    [
+     -2460,
+     159,
+     1
+    ],
+    [
+     -2430,
+     141,
+     0
+    ],
+    [
+     -2400,
+     158,
+     0
+    ],
+    [
+     -2370,
+     135,
+     0
+    ],
+    [
+     -2340,
+     164,
+     0
+    ],
+    [
+     -2310,
+     156,
+     1
+    ],
+    [
+     -2280,
+     160,
+     0
+    ],
+    [
+     -2250,
+     154,
+     0
+    ],
+    [
+     -2220,
+     156,
+     1
+    ],
+    [
+     -2190,
+     143,
+     0
+    ],
+    [
+     -2160,
+     139,
+     0
+    ],
+    [
+     -2130,
+     147,
+     0
+    ],
+    [
+     -2100,
+     153,
+     1
+    ],
+    [
+     -2070,
+     138,
+     0
+    ],
+    [
+     -2040,
+     137,
+     1
+    ],
+    [
+     -2010,
+     152,
+     0
+    ],
+    [
+     -1980,
+     161,
+     1
+    ],
+    [
+     -1950,
+     147,
+     0
+    ],
+    [
+     -1920,
+     153,
+     0
+    ],
+    [
+     -1890,
+     163,
+     0
+    ],
+    [
+     -1860,
+     136,
+     0
+    ],
+    [
+     -1830,
+     139,
+     0
+    ],
+    [
+     -1800,
+     150,
+     0
+    ],
+    [
+     -1770,
+     151,
+     0
+    ],
+    [
+     -1740,
+     142,
+     0
+    ],
+    [
+     -1710,
+     142,
+     0
+    ],
+    [
+     -1680,
+     150,
+     1
+    ],
+    [
+     -1650,
+     142,
+     0
+    ],
+    [
+     -1620,
+     157,
+     0
+    ],
+    [
+     -1590,
+     156,
+     0
+    ],
+    [
+     -1560,
+     137,
+     0
+    ],
+    [
+     -1530,
+     137,
+     1
+    ],
+    [
+     -1500,
+     152,
+     0
+    ],
+    [
+     -1470,
+     161,
+     0
+    ],
+    [
+     -1440,
+     144,
+     0
+    ],
+    [
+     -1410,
+     135,
+     0
+    ],
+    [
+     -1380,
+     136,
+     0
+    ],
+    [
+     -1350,
+     163,
+     0
+    ],
+    [
+     -1320,
+     141,
+     1
+    ],
+    [
+     -1290,
+     164,
+     0
+    ],
+    [
+     -1260,
+     159,
+     1
+    ],
+    [
+     -1230,
+     153,
+     0
+    ],
+    [
+     -1200,
+     142,
+     0
+    ],
+    [
+     -1170,
+     153,
+     0
+    ],
+    [
+     -1140,
+     146,
+     1
+    ],
+    [
+     -1110,
+     159,
+     0
+    ],
+    [
+     -1080,
+     159,
+     0
+    ],
+    [
+     -1050,
+     160,
+     0
+    ],
+    [
+     -1020,
+     152,
+     0
+    ],
+    [
+     -990,
+     157,
+     0
+    ],
+    [
+     -960,
+     137,
+     1
+    ],
+    [
+     -930,
+     141,
+     1
+    ],
+    [
+     -900,
+     161,
+     0
+    ],
+    [
+     -870,
+     157,
+     1
+    ],
+    [
+     -840,
+     149,
+     0
+    ],
+    [
+     -810,
+     153,
+     0
+    ],
+    [
+     -780,
+     148,
+     1
+    ],
+    [
+     -750,
+     139,
+     0
+    ],
+    [
+     -720,
+     146,
+     0
+    ],
+    [
+     -690,
+     161,
+     0
+    ],
+    [
+     -660,
+     142,
+     0
+    ],
+    [
+     -630,
+     139,
+     0
+    ],
+    [
+     -600,
+     142,
+     0
+    ],
+    [
+     -570,
+     135,
+     0
+    ],
+    [
+     -540,
+     146,
+     0
+    ],
+    [
+     -510,
+     155,
+     0
+    ],
+    [
+     -480,
+     149,
+     0
+    ],
+    [
+     -450,
+     138,
+     0
+    ],
+    [
+     -420,
+     143,
+     0
+    ],
+    [
+     -390,
+     156,
+     0
+    ],
+    [
+     -360,
+     141,
+     1
+    ],
+    [
+     -330,
+     141,
+     1
+    ],
+    [
+     -300,
+     147,
+     0
+    ],
+    [
+     -270,
+     145,
+     0
+    ],
+    [
+     -240,
+     149,
+     0
+    ],
+    [
+     -210,
+     156,
+     0
+    ],
+    [
+     -180,
+     139,
+     0
+    ],
+    [
+     -150,
+     155,
+     0
+    ],
+    [
+     -120,
+     154,
+     0
+    ],
+    [
+     -90,
+     164,
+     1
+    ],
+    [
+     -60,
+     136,
+     0
+    ],
+    [
+     -30,
+     147,
+     1
+    ],
+    [
+     0,
+     151,
+     67
+    ],
+    [
+     30,
+     164,
+     73
+    ],
+    [
+     60,
+     150,
+     67
+    ],
+    [
+     90,
+     145,
+     65
+    ],
+    [
+     120,
+     137,
+     61
+    ],
+    [
+     150,
+     137,
+     61
+    ],
+    [
+     180,
+     161,
+     72
+    ],
+    [
+     210,
+     149,
+     67
+    ],
+    [
+     240,
+     163,
+     73
+    ],
+    [
+     270,
+     136,
+     61
+    ],
+    [
+     300,
+     142,
+     63
+    ],
+    [
+     330,
+     136,
+     61
+    ],
+    [
+     360,
+     146,
+     65
+    ],
+    [
+     390,
+     136,
+     61
+    ],
+    [
+     420,
+     142,
+     63
+    ],
+    [
+     450,
+     147,
+     66
+    ],
+    [
+     480,
+     144,
+     64
+    ],
+    [
+     510,
+     136,
+     61
+    ],
+    [
+     540,
+     136,
+     61
+    ],
+    [
+     570,
+     164,
+     73
+    ]
+   ]
+  }
+ }
+}

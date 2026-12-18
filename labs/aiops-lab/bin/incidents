@@ -1,0 +1,39 @@
+#!/usr/bin/env python3
+"""bin/incidents: the read helper for the incidents the correlator made (module 5). It only reads runs/m5/incidents.json.
+
+  incidents list           one line per incident: id, first alert, services, number of alerts
+  incidents show <id>      one incident: its services, the calls between them (from the topology), the error text, and its alerts
+
+Every command prints one small JSON document. Exit codes: 0 ok, 1 unknown incident, 3 no incidents yet (make correlate).
+The agent may run these two commands and nothing else on incidents. Standard library only."""
+import json
+import os
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PATH = os.path.join(ROOT, "runs", "m5", "incidents.json")
+
+
+def out(obj, code=0):
+    print(json.dumps(obj, indent=2))
+    sys.exit(code)
+
+
+if not os.path.exists(PATH):
+    out({"error": "no incidents yet", "hint": "make correlate"}, 3)
+with open(PATH) as f:
+    doc = json.load(f)
+args = sys.argv[1:]
+if args == ["list"]:
+    out({"incidents": [{"id": i["id"], "first_alert_s": i["started_s"], "services": i["services"], "alerts": len(i["alerts"])} for i in doc["incidents"]],
+         "ungrouped_alerts": len(doc["ungrouped"]), "silenced_alerts": doc["silenced"]})
+if len(args) == 2 and args[0] == "show":
+    inc = next((i for i in doc["incidents"] if i["id"] == args[1]), None)
+    if inc is None:
+        out({"error": "unknown incident: %s" % args[1]}, 1)
+    by_id = {a["id"]: a for a in doc["alert_detail"]}
+    out({"id": inc["id"], "first_alert_s": inc["started_s"], "services": inc["services"], "calls_between_these_services": inc["edges"],
+         "error_text": inc["errors"], "slo_detail": inc["details"],
+         "alerts": [{"alertname": by_id[i]["alertname"], "service": by_id[i]["service"], "operation": by_id[i]["operation"],
+                     "kind": by_id[i]["kind"], "at_s": by_id[i]["start_s"], "inhibited": by_id[i]["inhibited"]} for i in inc["alerts"]]})
+out({"error": "usage: incidents list | incidents show <id>"}, 2)

@@ -1,0 +1,15 @@
+# correlate/rules-naive.yaml: the team's rules today. One alert per service symptom, every one of them pages.
+# Prometheus evaluates these in production. The replay in this lab does not run PromQL: it replays the alerts these rules produced in one storm.
+groups:
+  - name: per-service-symptoms
+    rules:
+      - alert: HighErrorRate
+        expr: sum by (service) (rate(traces_spanmetrics_calls_total{span_kind="SPAN_KIND_SERVER",status_code="STATUS_CODE_ERROR"}[5m])) > 0.05
+        for: 1m
+        labels: {severity: page, kind: symptom}
+        annotations: {summary: "{{ $labels.service }} is failing requests"}
+      - alert: HighLatencyP95
+        expr: histogram_quantile(0.95, sum by (service, le) (rate(traces_spanmetrics_latency_bucket{span_kind="SPAN_KIND_SERVER"}[5m]))) > 1000
+        for: 2m
+        labels: {severity: page, kind: symptom}
+        annotations: {summary: "{{ $labels.service }} p95 latency is above one second"}

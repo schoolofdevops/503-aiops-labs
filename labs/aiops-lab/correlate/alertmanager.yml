@@ -1,0 +1,39 @@
+# correlate/alertmanager.yml: the Alertmanager configuration for module 5. Applied with `make alertmanager`.
+# The timers are short so a replay takes about two minutes. In production use the defaults or longer: group_wait 30s, group_interval 5m, repeat_interval 4h.
+route:
+  receiver: oncall                      # who gets a page unless a child route below says otherwise
+  # GROUPING. group_by names the labels that decide which alerts travel in ONE notification.
+  # '...' means "every label": nothing is grouped, one alert is one notification.
+  # EDIT (module 5, Part C): put a # in front of the next line, and remove the # in front of the line after it.
+  group_by: ['...']
+  # group_by: ['journey']               # one notification per user journey: checkout, cart, other
+  group_wait: 5s                        # wait this long for more alerts of the same group before the first notification
+  group_interval: 10s                   # after that, tell me about NEW alerts of the group at most this often
+  repeat_interval: 4h                   # DEDUPLICATION over time: an unchanged group is not sent again before this
+  routes:
+    - matchers: [severity="ticket"]     # symptoms are tickets once a burn-rate page exists. They do not wake anyone
+      receiver: tickets
+      group_by: ['journey']
+      group_wait: 20s                   # longer than the page's wait, so an inhibiting page can arrive before the tickets are sent
+
+receivers:
+  - name: oncall
+    webhook_configs:
+      - url: http://localhost:9094/oncall    # the sink container in the same pod; it keeps what it receives
+        send_resolved: false
+  - name: tickets
+    webhook_configs:
+      - url: http://localhost:9094/tickets
+        send_resolved: false
+
+# INHIBITION. While a burn-rate page for a journey is firing, the symptom alerts of the SAME journey are muted:
+# the page already says users are hurt, and the incident (module 5, Part D) keeps the symptoms as evidence.
+# Source and target must not both match one alert: the source is kind="slo", the target is kind="symptom".
+inhibit_rules:
+  - source_matchers: [kind="slo"]
+    target_matchers: [kind="symptom"]
+    equal: [journey]
+
+# SUPPRESSION is not in this file. A silence is a record you create at run time (make burst SILENCE=shipping,quote creates one
+# through the API): it mutes alerts that match for a stated time, with a comment and the name of whoever made it.
+# ENRICHMENT is not in this file either: the journey label is added before the alert reaches Alertmanager (correlate/enrich.json).

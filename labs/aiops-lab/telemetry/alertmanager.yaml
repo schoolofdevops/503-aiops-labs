@@ -1,0 +1,40 @@
+# Alertmanager for module 5, in the observability namespace, plus a webhook sink that keeps every notification so the lab can count them.
+# Two ConfigMaps feed it, made by `make alertmanager` from correlate/alertmanager.yml and correlate/sink.py.
+# --cluster.listen-address= turns clustering off: one instance needs no gossip, and gossip would take port 9094, which the sink uses.
+# One pod, two containers, no storage: restarting the pod forgets alerts, silences and what was sent, which is how a replay starts clean.
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: alertmanager, namespace: observability}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: alertmanager}}
+  template:
+    metadata: {labels: {app: alertmanager}}
+    spec:
+      containers:
+        - name: alertmanager
+          image: quay.io/prometheus/alertmanager:v0.35.1
+          args: ["--config.file=/etc/alertmanager/alertmanager.yml", "--storage.path=/tmp/alertmanager", "--web.listen-address=:9093", "--cluster.listen-address="]
+          ports: [{containerPort: 9093}]
+          readinessProbe: {httpGet: {path: /-/ready, port: 9093}, periodSeconds: 3}
+          resources: {requests: {memory: 24Mi, cpu: 10m}, limits: {memory: 96Mi}}
+          volumeMounts: [{name: config, mountPath: /etc/alertmanager}]
+        - name: sink
+          image: python:3.13-alpine
+          command: ["python3", "/sink/sink.py", "9094"]
+          ports: [{containerPort: 9094}]
+          resources: {requests: {memory: 16Mi, cpu: 5m}, limits: {memory: 64Mi}}
+          volumeMounts: [{name: sink, mountPath: /sink}]
+      volumes:
+        - {name: config, configMap: {name: alertmanager-config}}
+        - {name: sink, configMap: {name: alertmanager-sink}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: alertmanager, namespace: observability}
+spec:
+  selector: {app: alertmanager}
+  ports:
+    - {name: web, port: 9093}
+    - {name: sink, port: 9094}

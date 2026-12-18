@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# bin/install-skill triage-incident   copy your finished skill from operator/skills-template/ to operator/.claude/skills/, where the agent finds it.
+# It refuses a skill that still has a TODO(you) line, because an empty rule is a rule the agent will invent for itself.
+# bin/install-skill triage-incident --prepared   install the prepared, finished skill instead (data/seed/prepared/m5-triage-incident.SKILL.md).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+name=${1:?usage: bin/install-skill <name> [--prepared]}
+src=operator/skills-template/$name/SKILL.md
+[ "${2:-}" = "--prepared" ] && src=data/seed/prepared/m5-$name.SKILL.md
+[ -f "$src" ] || { echo "no skill at $src" >&2; exit 1; }
+if grep -n 'TODO(you)' "$src"; then echo "FAIL  $src still has a TODO(you) line: fill in those sections, then run this again" >&2; exit 1; fi
+grep -q "^name: $name\$" "$src" || { echo "FAIL  $src: the name in the front matter must be $name" >&2; exit 1; }
+mkdir -p "operator/.claude/skills/$name"
+cp "$src" "operator/.claude/skills/$name/SKILL.md"
+echo "installed operator/.claude/skills/$name/SKILL.md ($(wc -l < "$src" | tr -d ' ') lines, $(grep -c '^## ' "$src") sections)"

@@ -10,3 +10,4 @@ data/*
 context/changes.jsonl
 context/topology.json
 __pycache__/
+operator/.claude/
