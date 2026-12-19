@@ -37,7 +37,7 @@ def agent_md(name, spec):
 
 
 def hooks_json():
-    run = lambda script: "OPERATOR_REDACTION=${CLAUDE_PLUGIN_ROOT}/hooks/redaction.json python3 ${CLAUDE_PLUGIN_ROOT}/hooks/%s" % script
+    run = lambda script: 'OPERATOR_REDACTION="${CLAUDE_PLUGIN_ROOT}/hooks/redaction.json" python3 "${CLAUDE_PLUGIN_ROOT}/hooks/%s"' % script
     ev = lambda script: [{"matcher": "*", "hooks": [{"type": "command", "command": run(script)}]}]
     return {"hooks": {"PreToolUse": ev("pre-tool.py"), "PostToolUse": ev("post-tool.py"), "PostToolUseFailure": ev("post-tool.py")}}
 

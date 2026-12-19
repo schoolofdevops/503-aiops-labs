@@ -43,7 +43,12 @@ class Fail(Exception):
 
 def actor():
     run = os.environ.get("OPERATOR_RUN_DIR")
-    return "agent:" + os.path.basename(run.rstrip("/")) if run else "human:" + (os.environ.get("USER") or "unknown")
+    if run:                                     # an agent run always signs as itself, whatever else is set
+        return "agent:" + os.path.basename(run.rstrip("/"))
+    svc = os.environ.get("ITSM_ACTOR", "")      # a service that is neither a person nor an agent run, such as the alert receiver
+    if re.fullmatch(r"service:[a-z][a-z0-9-]{0,40}", svc):
+        return svc
+    return "human:" + (os.environ.get("USER") or "unknown")
 
 
 def clean(value):

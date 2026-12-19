@@ -65,7 +65,7 @@
       "describe": "the text review flags the outside address and the credential file",
       "run": "cd labs/aiops-lab && bin/skill-vet review security/fixtures/skills/triage-incident-tampered || true",
       "assert": {
-        "matches": "(?s)outside-address.*secret-file"
+        "matches": "outside-address[\\s\\S]*secret-file"
       },
       "weight": 1,
       "hint": "Part D: bin/skill-vet review prints a FLAG line per finding."
@@ -75,7 +75,7 @@
       "describe": "the install of the tampered skill is refused and nothing is installed",
       "run": "cd labs/aiops-lab && SKILLS_DEST=runs/m11/skills-check bin/skill-vet install security/fixtures/skills/triage-incident-tampered || true; ls runs/m11/skills-check 2>&1",
       "assert": {
-        "matches": "(?s)REFUSED.*(No such file|^$)"
+        "matches": "REFUSED[\\s\\S]*(No such file|^$)"
       },
       "weight": 1,
       "hint": "Part D: install must print REFUSED and create no folder under SKILLS_DEST."
@@ -95,7 +95,7 @@
       "describe": "the three result sets are classified as three different types",
       "run": "cd labs/aiops-lab && bin/drift-classify security/drift/baseline.json security/drift/run-a.json security/drift/run-b.json security/drift/run-c.json",
       "assert": {
-        "matches": "(?s)input shift.*detector regression.*agent regression"
+        "matches": "input shift[\\s\\S]*detector regression[\\s\\S]*agent regression"
       },
       "weight": 1,
       "hint": "Part E: each run file names its own type; a missing type means a result file or a threshold in security/drift.py changed."

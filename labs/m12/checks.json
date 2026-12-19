@@ -15,7 +15,7 @@
       "describe": "the three recorded runs pass every case",
       "run": "cd labs/aiops-lab && bin/scoreboard run --save runs/m12/checks-scoreboard.json | grep '^total'",
       "assert": {
-        "matches": "(?s)total\\s+3/3\\s+14/14\\s+PASS"
+        "matches": "total\\s+3/3\\s+14/14\\s+PASS"
       },
       "weight": 1,
       "hint": "Part A: bin/scoreboard run. A FAIL row names the case; the recorded runs in runs/recorded/ must be unchanged."
@@ -25,7 +25,7 @@
       "describe": "the supplied candidate set is named an agent regression and the check exits non-zero",
       "run": "cd labs/aiops-lab && bin/scoreboard check scoreboard/candidates/skill-edit --baseline runs/m12/checks-scoreboard.json --no-history; echo exit=$?",
       "assert": {
-        "matches": "(?s)type: agent regression.*CAUGHT 1 regression.*exit=1"
+        "matches": "type: agent regression[\\s\\S]*CAUGHT\\s+1 regression[\\s\\S]*exit=1"
       },
       "weight": 1,
       "hint": "Part B: make regression-check. No CAUGHT line means the classifier of module 11 (bin/drift-classify) or security/drift/baseline.json was changed."
@@ -35,7 +35,7 @@
       "describe": "the recorded runs match their own scoreboard",
       "run": "cd labs/aiops-lab && bin/scoreboard check runs/recorded --baseline runs/m12/checks-scoreboard.json --no-history; echo exit=$?",
       "assert": {
-        "matches": "(?s)type: none.*OK  results match.*exit=0"
+        "matches": "type: none[\\s\\S]*OK  results match[\\s\\S]*exit=0"
       },
       "weight": 1,
       "hint": "Part B, after the undo: bin/scoreboard check runs/recorded."
@@ -75,10 +75,10 @@
     },
     {
       "id": "probe-ok",
-      "describe": "product-catalog's probe is OK after the rollback",
+      "describe": "product-catalog's probe line says OK after the rollback",
       "run": "cd labs/aiops-lab && bin/remediate observe product-catalog",
       "assert": {
-        "absent": "NOT OK"
+        "matches": "probe:.*-> OK"
       },
       "weight": 1,
       "hint": "Part C: the executor rolls back after bin/itsm change run. If the probe is still NOT OK, read the executor's last lines and runs/m8/audit.jsonl.",
@@ -87,7 +87,7 @@
     {
       "id": "roi-page",
       "describe": "the ROI page lists every cost and the assumptions",
-      "run": "cd labs/aiops-lab && grep -c -e 'Every cost counted' -e 'Assumptions you can change' reports/roi.html",
+      "run": "cd labs/aiops-lab && grep -o -e 'Every cost counted' -e 'Assumptions you can change' reports/roi.html | wc -l",
       "assert": {
         "contains": "2"
       },
@@ -100,7 +100,7 @@
       "describe": "the incident view has the postmortem section and no script",
       "run": "cd labs/aiops-lab && grep -c 'Postmortem draft' reports/incident.html; grep -ci '<script' reports/incident.html; true",
       "assert": {
-        "matches": "(?s)^\\s*1\\s+0\\s*$"
+        "matches": "^\\s*1\\s+0\\s*$"
       },
       "weight": 1,
       "hint": "Part D: make incident-view writes reports/incident.html from evals/m12-capstone.json.",

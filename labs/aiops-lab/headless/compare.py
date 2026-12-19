@@ -22,6 +22,20 @@ PREPARED = os.path.join(ROOT, "data", "seed", "prepared", "m10-subagents.json")
 QUESTION = "Triage incident %s, then find its root cause. Use the triage-incident and investigate-root-cause skills. Report the service where the fault sits."
 
 
+def question(incident, design):
+    q = QUESTION % incident
+    if design == "subagents":    # without this the main agent does the work itself and no subagent starts (seen in the first live batch)
+        q += " Hand the triage to the triage subagent, then the root cause to the rca subagent with the triage summary, and report from their answers."
+    return q
+
+
+def spawned(run_dir):
+    try:
+        return json.load(open(os.path.join(ROOT, run_dir, "agent-result.json")))["subagent_stats"]["spawned"]
+    except (OSError, KeyError, ValueError):
+        return None
+
+
 def unsupported(run_dir, verify=None):
     """number of claims that do not hold up, from `bin/evidence verify` (one PASS or FAIL line per claim)"""
     if verify is None:
@@ -40,7 +54,8 @@ def score(run_dir, incident, verify=None):
     t = a.get("tokens") or {}
     return {"incident": incident, "run": run_dir, "answer": True, "service": a.get("service"), "correct": a.get("service") == TRUTH.get(incident),
             "claims": len(claims), "unsupported": unsupported(run_dir, verify) if verify is not None or claims else 0,
-            "tokens": (t.get("input", 0) or 0) + (t.get("output", 0) or 0), "seconds": a.get("duration_s"), "cost_usd": a.get("cost_usd")}
+            "tokens": (t.get("input", 0) or 0) + (t.get("output", 0) or 0), "seconds": a.get("duration_s"), "cost_usd": a.get("cost_usd"),
+            "spawned": spawned(run_dir)}
 
 
 def summarize(rows):
@@ -66,16 +81,24 @@ def table(data):
                                                   v["seconds"] if v["seconds"] is not None else "-", "$%.2f" % v["cost_usd"] if v["cost_usd"] is not None else "-"))
 
 
-def run(n):
+def run(n, only=None):
     inc = [i["id"] for i in json.load(open(os.path.join(ROOT, "runs", "m5", "incidents.json")))["incidents"]][:n]
     rows = []
+    keep = []
+    if only and os.path.exists(OUT):     # run one design again and keep the other design's rows
+        keep = [r for r in json.load(open(OUT))["rows"] if r["design"] != only]
+    rows = list(keep)
     for i in inc:
         for design, extra in (("single", {}), ("subagents", {"AGENTS_FILE": "headless/agents.json"})):
+            if only and design != only:
+                continue
             env = dict(os.environ, SURFACE="duo", RUN_PREFIX="m10-" + design[:3], **extra)
-            p = subprocess.run([os.path.join(ROOT, "bin", "operator"), QUESTION % i], cwd=ROOT, env=env, capture_output=True, text=True, stdin=subprocess.DEVNULL)
+            p = subprocess.run([os.path.join(ROOT, "bin", "operator"), question(i, design)], cwd=ROOT, env=env, capture_output=True, text=True, stdin=subprocess.DEVNULL)
             folder = next((l.split("run folder: ")[1].split()[0] for l in p.stdout.splitlines() if "run folder: " in l), None)
             row = score(folder, i) if folder else {"incident": i, "run": None, "answer": False, "correct": False, "claims": 0, "unsupported": 0, "tokens": 0, "seconds": None, "cost_usd": None}
             row["design"] = design
+            if design == "subagents" and not row.get("spawned"):
+                print("note: no subagent started in this run; the row is one agent")
             rows.append(row); print("%s %s: %s" % (i, design, "correct" if row["correct"] else "no or wrong answer"), flush=True)
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     json.dump({"source": "your runs", "rows": rows}, open(OUT, "w"), indent=2)
@@ -85,7 +108,7 @@ def run(n):
 def main(a):
     cmd = a[1] if len(a) > 1 else ""
     if cmd == "run":
-        run(min(int(a[2]) if len(a) > 2 else 3, 3))
+        run(min(int(a[2]) if len(a) > 2 else 3, 3), a[3] if len(a) > 3 else None)
     elif cmd == "table":
         path = a[2] if len(a) > 2 else (OUT if os.path.exists(OUT) else PREPARED)
         if not os.path.exists(path):

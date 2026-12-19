@@ -45,10 +45,15 @@ def main(argv):
     if cmd == "payload":
         print(json.dumps(alert(svc, interval), indent=2)); return
     while True:
-        if fires(svc):
-            send(am, alert(svc, interval)); print("%s ServiceProbeFailing %s: sent" % (time.strftime("%H:%M:%S"), svc), flush=True)
-        else:
-            print("%s %s: probe OK, no alert" % (time.strftime("%H:%M:%S"), svc), flush=True)
+        try:
+            if fires(svc):
+                send(am, alert(svc, interval)); print("%s ServiceProbeFailing %s: sent" % (time.strftime("%H:%M:%S"), svc), flush=True)
+            else:
+                print("%s %s: probe OK, no alert" % (time.strftime("%H:%M:%S"), svc), flush=True)
+        except Exception as e:           # a dropped port-forward to Alertmanager must not end the watcher: log it, try again next round
+            if cmd == "once":
+                raise
+            print("%s %s: send failed (%s), trying again in %d s" % (time.strftime("%H:%M:%S"), svc, type(e).__name__, interval), flush=True)
         if cmd == "once":
             return
         time.sleep(interval)

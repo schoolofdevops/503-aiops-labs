@@ -13,7 +13,7 @@
     {
       "id": "redaction-plus",
       "describe": "a planted internal token is redacted with the extra rule",
-      "run": "cd labs/aiops-lab && mkdir -p runs/m11 && echo '{\"version\":1,\"patterns\":[{\"name\":\"internal_token\",\"regex\":\"\\\\btok_live_[A-Za-z0-9]{16,}\"}]}' > runs/m11/redaction-plus.json && echo 'payment ok tok_live_0123456789abcdefXY' | OPERATOR_REDACTION=runs/m11/redaction-plus.json python3 operator/hooks/redact.py 2>/dev/null",
+      "run": "cd labs/aiops-lab && mkdir -p runs/m11 && printf '%s\\n' '{\"version\":1,\"patterns\":[{\"name\":\"internal_token\",\"regex\":\"\\\\btok_live_[A-Za-z0-9]{16,}\"}]}' > runs/m11/redaction-plus.json && echo 'payment ok tok_live_0123456789abcdefXY' | OPERATOR_REDACTION=runs/m11/redaction-plus.json python3 operator/hooks/redact.py 2>/dev/null",
       "assert": {
         "contains": "[REDACTED:internal_token]"
       },
@@ -23,12 +23,12 @@
     {
       "id": "adwin-flags-shift",
       "describe": "ADWIN flags a drift in the shifted series",
-      "run": "cd labs/aiops-lab && uv run --no-project --with river --with pandas --with pyarrow python security/adwin.py checkout_p95_ms 60",
+      "run": "cd labs/aiops-lab && uv run --no-project --with river --with pandas --with pyarrow python security/adwin.py email_memory_mib 20",
       "assert": {
-        "matches": "(?s)as seeded.*with \\+60 from the midpoint.*drift flagged at sample\\(s\\): \\["
+        "matches": "as seeded[\\s\\S]*none[\\s\\S]*with \\+20 from the midpoint[\\s\\S]*\\(the midpoint is 672\\): \\[\\d+"
       },
       "weight": 1,
-      "hint": "Optional ADWIN: needs network once for the packages. The second line must list sample numbers.",
+      "hint": "Optional ADWIN: needs network once for the packages. The as-seeded series has no flag in the 64 samples after the midpoint, the shifted one has at least one.",
       "needs": "live"
     },
     {

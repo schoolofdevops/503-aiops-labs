@@ -14,3 +14,4 @@ operator/.claude/
 
 # module 10: the built plugin and marketplace
 dist/
+reports/

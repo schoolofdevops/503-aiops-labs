@@ -144,9 +144,9 @@ class Receiver:
             except Exception as e:  # a bug here must not stop the worker
                 result = {"ok": False, "reason": "receiver error: %s" % e}
             job.update(result)
-            job["state"] = "done" if result.get("ok") else "handed-off"
-            if not result.get("ok"):
+            if not result.get("ok"):          # the note and the ticket come first: a job that shows handed-off already has both
                 job["handoff"] = self.write_handoff(job)
+            job["state"] = "done" if result.get("ok") else "handed-off"
             job["ended"] = now(); self.log(job, "finished", reason=job.get("reason"), run=job.get("run"))
 
     def run_agent(self, job):
@@ -194,7 +194,7 @@ class Receiver:
         short = "agent did not complete: %s" % job["alertname"]
         desc = "Opened by the headless receiver. Reason: %s. Run folder: %s. A person takes this incident." % (re.sub(r"[^A-Za-z0-9 _.,:'/()=-]", " ", job.get("reason", "")), job.get("run") or "none")
         subprocess.run([os.path.join(ROOT, "bin", "itsm"), "incident", "create", "--short", short, "--service", job["service"], "--description", desc],
-                       cwd=ROOT, capture_output=True, text=True, timeout=30, check=True)
+                       cwd=ROOT, env=dict(os.environ, ITSM_ACTOR="service:alert-receiver"), capture_output=True, text=True, timeout=30, check=True)
 
 
 def make_handler(rx):

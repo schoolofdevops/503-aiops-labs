@@ -486,6 +486,7 @@ headless-alertmanager: ## module 10: give Alertmanager a second webhook, to the 
 	kubectl rollout status deployment/alertmanager -n observability --timeout=3m
 	@bin/forward alertmanager observability alertmanager 9093:9093
 	@bin/forward sink observability alertmanager 9094:9094
+	@for i in $$(seq 1 30); do curl -s -m 2 -o /dev/null http://localhost:9093/-/ready && curl -s -m 2 -o /dev/null http://localhost:9094/notifications && break; sleep 2; done; curl -s -m 2 -o /dev/null http://localhost:9093/-/ready && curl -s -m 2 -o /dev/null http://localhost:9094/notifications && echo "Alertmanager (9093) and the sink (9094) answer on the new pod"
 
 headless-pull:  ## module 10 (fallback): the pod cannot reach the host, so read the sink of module 5 and pass each page to the receiver, in the background
 	@mkdir -p runs/m10; nohup python3 headless/pull_sink.py >runs/m10/pull.log 2>&1 & echo $$! > runs/m10/pull.pid; echo "pulling the sink every 5 s, log in runs/m10/pull.log"
@@ -502,12 +503,12 @@ alert-probe-stop: ## module 10: stop the stand-in
 jobs:           ## module 10: the receiver's jobs
 	@bin/headless jobs
 
-replay-webhook: ## module 10: send the first saved webhook again, exactly as it came. make replay-webhook N=2 for another
-	@bin/headless replay $(N)
+replay-webhook: ## module 10: send the first saved webhook again, exactly as it came. make replay-webhook WEBHOOK=2 for another
+	@bin/headless replay $(WEBHOOK)
 
 plugin:         ## module 10: build the operator as one plugin and a one-plugin marketplace in dist/. make plugin VERSION=1.1.0 for a new version
 	python3 headless/make_plugin.py build $(if $(VERSION),--version $(VERSION))
-	claude plugin validate dist/aiops-operator
+	@out=$$(claude plugin validate dist/aiops-operator 2>&1); rc=$$?; echo "$$out" | grep -E '^(✔|✘) Validation'; [ $$rc -eq 0 ] || echo "$$out"; exit $$rc
 
 plugin-list:    ## module 10: every file of the plugin with a checksum, for the reviewer
 	@python3 headless/make_plugin.py list
@@ -518,8 +519,8 @@ plugin-install: ## module 10: install the plugin into a clean profile (runs/m10/
 plugin-remove:  ## module 10: delete that profile
 	@bin/plugin-install-clean remove
 
-subagent-compare: ## module 10 (optional, LIVE, about 6 runs): one agent against two subagents on the same incidents, into evals/m10-subagents.json
-	python3 headless/compare.py run 3
+subagent-compare: ## module 10 (optional, LIVE, 2 runs per incident): one agent against two subagents on the same incidents, into evals/m10-subagents.json. make subagent-compare INCIDENTS=2 (default 3)
+	python3 headless/compare.py run $(or $(INCIDENTS),3)
 
 subagent-table: ## module 10: the comparison (your runs if you made them, else the prepared one)
 	@python3 headless/compare.py table

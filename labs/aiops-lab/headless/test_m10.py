@@ -161,6 +161,23 @@ class Rx(unittest.TestCase):
             srv.shutdown()
 
 
+class Actor(unittest.TestCase):
+    def test_receiver_ticket_has_its_own_actor_and_an_agent_run_keeps_its_own(self):
+        sys.path.insert(0, os.path.join(ROOT, "itsm"))
+        import client
+        old = {k: os.environ.pop(k, None) for k in ("OPERATOR_RUN_DIR", "ITSM_ACTOR")}
+        try:
+            os.environ["ITSM_ACTOR"] = "service:alert-receiver"
+            self.assertEqual(client.actor(), "service:alert-receiver")
+            os.environ["OPERATOR_RUN_DIR"] = "/x/runs/m10-1"
+            self.assertEqual(client.actor(), "agent:m10-1", "an agent run cannot take the receiver's name")
+            self.assertIn("ITSM_ACTOR", open(os.path.join(HERE, "receiver.py")).read())
+        finally:
+            for k in ("OPERATOR_RUN_DIR", "ITSM_ACTOR"):
+                os.environ.pop(k, None)
+                if old[k]: os.environ[k] = old[k]
+
+
 class Alert(unittest.TestCase):
     def test_alert_has_the_labels_the_receiver_reads(self):
         a = probe_alert.alert("product-catalog", 15)[0]
@@ -168,6 +185,22 @@ class Alert(unittest.TestCase):
         self.assertGreater(a["endsAt"], a["startsAt"])
         w = {"alerts": [{"status": "firing", "labels": a["labels"], "fingerprint": "x"}], "status": "firing"}
         self.assertIsNone(R.job_from(w, {"product-catalog"})[2])
+
+    def test_watcher_survives_a_dropped_alertmanager_forward(self):
+        calls = {"send": 0, "sleep": 0}
+        def bad_send(am, body):
+            calls["send"] += 1; raise OSError("remote end closed")
+        def stop_after_two(_s):
+            calls["sleep"] += 1
+            if calls["sleep"] >= 2: raise KeyboardInterrupt
+        o = (probe_alert.fires, probe_alert.send, probe_alert.time.sleep)
+        probe_alert.fires, probe_alert.send, probe_alert.time.sleep = (lambda s: True), bad_send, stop_after_two
+        try:
+            with self.assertRaises(KeyboardInterrupt):
+                probe_alert.main(["probe_alert.py", "run", "product-catalog"])
+        finally:
+            probe_alert.fires, probe_alert.send, probe_alert.time.sleep = o
+        self.assertEqual(calls["send"], 2, "a failed send is logged and the next round tries again")
 
     def test_template_renders(self):
         t = open(os.path.join(HERE, "alertmanager.yml.tmpl")).read()
@@ -190,6 +223,7 @@ class Plugin(unittest.TestCase):
         h = json.load(open(os.path.join(p, "hooks", "hooks.json")))["hooks"]
         self.assertEqual(sorted(h), ["PostToolUse", "PostToolUseFailure", "PreToolUse"])
         self.assertIn("${CLAUDE_PLUGIN_ROOT}", json.dumps(h))
+        self.assertIn('"${CLAUDE_PLUGIN_ROOT}/hooks/pre-tool.py"', json.dumps(h).replace('\\"', '"'), "the placeholder is quoted, so a path with a space still works")
         for banned in ("grafana.token", "kubeconfig", "agent.env"):
             self.assertEqual([f for r, _, fs in os.walk(p) for f in fs if banned in f], [], banned)
         mk = json.load(open(os.path.join(out, "marketplace", ".claude-plugin", "marketplace.json")))
@@ -231,6 +265,13 @@ class Hook(unittest.TestCase):
 
 
 class Compare(unittest.TestCase):
+    def test_subagent_question_asks_for_the_hand_over_and_the_row_counts_the_subagents_started(self):
+        self.assertIn("triage subagent", compare.question("inc-1", "subagents"))
+        self.assertNotIn("subagent", compare.question("inc-1", "single"))
+        d = self.run_dir({"service": "payment", "claims": []})
+        json.dump({"subagent_stats": {"spawned": 2}}, open(os.path.join(d, "agent-result.json"), "w"))
+        self.assertEqual(compare.score(d, "inc-1", verify="")["spawned"], 2)
+
     def run_dir(self, answer):
         d = tempfile.mkdtemp(); json.dump(answer, open(os.path.join(d, "answer.json"), "w")); return d
 

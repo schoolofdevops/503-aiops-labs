@@ -87,6 +87,17 @@ class Drift(unittest.TestCase):
         self.assertIn("type: none", run("drift-classify", b, b).stdout)
 
 
+class Adwin(unittest.TestCase):
+    """security/adwin.py needs river, pandas and pyarrow, so only its pure helper is tested here (offline)."""
+
+    def test_near_midpoint_keeps_only_flags_after_the_midpoint_within_the_window(self):
+        sys.path.insert(0, SEC)
+        import adwin_helpers
+        self.assertEqual(adwin_helpers.near_midpoint([63, 415, 703, 991], 672, 64), [703])
+        self.assertEqual(adwin_helpers.near_midpoint([63, 415, 1023], 672, 64), [])
+        self.assertEqual(adwin_helpers.near_midpoint([671, 672, 736, 737], 672, 64), [672, 736])
+
+
 class Map(unittest.TestCase):
     def test_every_evidence_file_exists(self):
         self.assertEqual(run("control-map").returncode, 0)

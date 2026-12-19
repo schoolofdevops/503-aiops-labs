@@ -113,7 +113,7 @@
       "describe": "the plugin holds nine skills, two subagents and the hooks, and no secret files",
       "run": "cd labs/aiops-lab && ls dist/aiops-operator/skills | wc -l; ls dist/aiops-operator/agents; ls dist/aiops-operator/hooks; find dist/aiops-operator -name 'grafana.token' -o -name 'kubeconfig' -o -name 'agent.env' | wc -l",
       "assert": {
-        "matches": "(?s)^\\s*9\\s.*rca\\.md.*hooks\\.json.*\\n\\s*0\\s*$"
+        "matches": "^\\s*9\\s[\\s\\S]*rca\\.md[\\s\\S]*hooks\\.json[\\s\\S]*\\n\\s*0\\s*$"
       },
       "weight": 2,
       "hint": "make plugin-list shows every file. Skills must be 9, agents triage.md and rca.md, hooks/hooks.json present, and the last count 0."

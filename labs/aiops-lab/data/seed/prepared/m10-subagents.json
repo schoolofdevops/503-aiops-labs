@@ -1,0 +1,57 @@
+{
+  "source": "recorded",
+  "rows": [
+    {
+      "incident": "inc-1",
+      "run": null,
+      "answer": true,
+      "service": "checkout",
+      "correct": false,
+      "claims": 4,
+      "unsupported": 0,
+      "tokens": 185494,
+      "seconds": 34,
+      "cost_usd": 0.1937,
+      "design": "single"
+    },
+    {
+      "incident": "inc-2",
+      "run": null,
+      "answer": true,
+      "service": "cart",
+      "correct": true,
+      "claims": 3,
+      "unsupported": 0,
+      "tokens": 221296,
+      "seconds": 60,
+      "cost_usd": 0.2856,
+      "design": "single"
+    },
+    {
+      "incident": "inc-1",
+      "run": null,
+      "answer": true,
+      "service": "checkout",
+      "correct": false,
+      "claims": 3,
+      "unsupported": 0,
+      "tokens": 72363,
+      "seconds": 78,
+      "cost_usd": 0.4843,
+      "spawned": 2,
+      "design": "subagents"
+    },
+    {
+      "incident": "inc-2",
+      "run": null,
+      "answer": false,
+      "correct": false,
+      "claims": 0,
+      "unsupported": 0,
+      "tokens": 0,
+      "seconds": null,
+      "cost_usd": null,
+      "design": "subagents"
+    }
+  ]
+}
