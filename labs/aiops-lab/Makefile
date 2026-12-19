@@ -594,5 +594,5 @@ catch-up-m12:   ## the starting state of M12: M10's state (shop, ITSM, Alertmana
 	@mkdir -p evals; if [ -f evals/baseline.json ]; then echo "keeping your evals/baseline.json"; else cp runs/recorded/m1-baseline.json evals/baseline.json; echo "no baseline of yours found: copied the supplied one (marked recorded)"; fi
 	@$(MAKE) --no-print-directory reset-m12
 
-reset-m12:      ## module 12: stop the receiver and the probe watcher, clear the capstone files (your baseline and the scoreboard of recorded runs stay)
-	@$(MAKE) --no-print-directory capstone-down alert-probe-stop >/dev/null; rm -rf runs/m10 runs/m12 reports evals/m12-capstone.json evals/m12-regression.json data/exports/capstone; echo "module 12 results cleared"
+reset-m12:      ## module 12: stop the receiver and the probe watcher, clear the capstone files (your baseline, scoreboard and regression history stay)
+	@$(MAKE) --no-print-directory capstone-down alert-probe-stop >/dev/null; rm -rf runs/m10 runs/m12 reports evals/m12-capstone.json data/exports/capstone; echo "module 12 capstone results cleared (your scoreboard and regression history stay)"
