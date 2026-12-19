@@ -1,0 +1,38 @@
+#!/usr/bin/env python3
+"""bin/wait-baseline: wait until the capstone's snapshot window holds a clean baseline (module 12, make wait-baseline).
+Ready when make load has run for CAPSTONE_MINUTES (8) minutes and the change ledger has no entry in that time. Prints what it
+waits for every 30 s and gives up after 12 minutes. Only reads. See capstone/baseline.py for why."""
+import os
+import sys
+import time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "capstone"))
+import baseline  # noqa: E402
+
+MIN = int(os.environ.get("CAPSTONE_MINUTES", "8"))
+PID = os.path.join(ROOT, "runs", "load.pid")
+
+
+def load_state():
+    try:
+        os.kill(int(open(PID).read().strip()), 0)
+        return os.path.getmtime(PID), True
+    except (OSError, ValueError):
+        return None, False
+
+
+t0 = time.time()
+while True:
+    started, alive = load_state()
+    now = time.time()
+    wait, why = baseline.wait_needed(now, started, alive, baseline.last_change(os.path.join(ROOT, "context", "changes.jsonl")), MIN)
+    if wait is None:
+        sys.exit(why[0])
+    if wait == 0:
+        print("baseline ready: %d minutes of load and no change in them. Trip the release now." % MIN)
+        sys.exit(0)
+    if now - t0 > 720:
+        sys.exit("still not ready after 12 minutes: " + "; ".join(why))
+    print("waiting about %d s: %s" % (wait, "; ".join(why)), flush=True)
+    time.sleep(min(30, wait))

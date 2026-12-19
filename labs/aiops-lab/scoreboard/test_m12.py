@@ -84,6 +84,40 @@ class Capstone(unittest.TestCase):
         del os.environ["HEADLESS_DRY_RUN"]
 
 
+class Baseline(unittest.TestCase):
+    """bin/wait-baseline: the snapshot is the last 8 minutes, and the ranker's baseline is its first third, so the 8 minutes
+    before the release need steady load and no change. TEST INPUTS only."""
+    def load(self):
+        sys.path.insert(0, os.path.join(ROOT, "capstone"))
+        import baseline
+        return baseline
+
+    def test_ready_after_eight_quiet_minutes_of_load(self):
+        b = self.load()
+        now = 10_000
+        self.assertEqual(b.wait_needed(now, load_started=now - 600, load_alive=True, last_change=now - 900, minutes=8), (0, []))
+
+    def test_waits_for_load_and_for_the_last_change(self):
+        b = self.load()
+        now = 10_000
+        wait, why = b.wait_needed(now, load_started=now - 60, load_alive=True, last_change=now - 200, minutes=8)
+        self.assertEqual(wait, 420)   # the load needs 7 more minutes; the change needs 280 s more
+        self.assertEqual(len(why), 2)
+
+    def test_no_load_is_an_error_not_a_wait(self):
+        b = self.load()
+        self.assertIsNone(b.wait_needed(10_000, load_started=None, load_alive=False, last_change=None, minutes=8)[0])
+
+    def test_last_change_reads_the_ledger(self):
+        b = self.load()
+        d = tempfile.mkdtemp()
+        p = os.path.join(d, "changes.jsonl")
+        open(p, "w").write('{"ts": "2026-01-01T09:00:00Z"}\n{"ts": "2026-01-01T10:00:00Z"}\n')
+        self.assertEqual(b.last_change(p), 1767261600)
+        self.assertIsNone(b.last_change(os.path.join(d, "none.jsonl")))
+        shutil.rmtree(d)
+
+
 def synthetic_lab():
     d = tempfile.mkdtemp()
     w = lambda p, rows: (os.makedirs(os.path.dirname(os.path.join(d, p)), exist_ok=True), open(os.path.join(d, p), "w").write("\n".join(json.dumps(r) for r in rows) + "\n"))

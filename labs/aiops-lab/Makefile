@@ -42,7 +42,8 @@ port-forward:   ## the shop's front door on localhost:8080, in the background (s
 
 load:           ## the named load profile "steady": 5 users, in the background, log in runs/load.log
 	@mkdir -p runs
-	@nohup $(LOCUST) -f shop/load.py --headless -u $(USERS) -r 1 -t 60m -H http://localhost:8080 >runs/load.log 2>&1 & echo $$! > runs/load.pid; echo "load started, log in runs/load.log"
+	@if [ -f runs/load.pid ] && kill -0 $$(cat runs/load.pid) 2>/dev/null; then echo "load already running, log in runs/load.log"; exit 0; fi; \
+	nohup $(LOCUST) -f shop/load.py --headless -u $(USERS) -r 1 -t 60m -H http://localhost:8080 >runs/load.log 2>&1 & echo $$! > runs/load.pid; echo "load started, log in runs/load.log"
 
 orders:         ## a short burst of test orders: make orders N=12 (default 8, four at a time). Gentler than make load on a small machine
 	@bin/place-orders $(N)
@@ -550,12 +551,12 @@ reset-m10:      ## module 10: stop the receiver, the probe watcher and the fallb
 test-m11:       ## module 11: offline tests of the injection replay, the audit trail, the skill vet, the drift classifier and the control map
 	python3 -W ignore security/test_m11.py
 
-reset-m11:      ## module 11: remove runs/m11 (only what module 11 made)
-	rm -rf runs/m11
-	@echo "runs/m11 removed"
+reset-m11:      ## module 11: remove runs/m11 and the runs/m11-* folders of the live agent runs (only what module 11 made)
+	rm -rf runs/m11 runs/m11-*
+	@echo "runs/m11 and runs/m11-* removed"
 
 # ---- module 12: evaluation, ROI and the capstone incident. The scoreboard and the pages run on the host from files; the capstone needs the cluster and one agent run. ----
-.PHONY: scoreboard regression-check capstone-up capstone-down roi incident-view check-m12 test-m12 catch-up-m12 reset-m12
+.PHONY: scoreboard regression-check wait-baseline capstone-up capstone-down roi incident-view check-m12 test-m12 catch-up-m12 reset-m12
 scoreboard:     ## module 12: score the recorded runs against the test incidents with known answers, and save evals/m12-scoreboard.json
 	bin/scoreboard run
 
@@ -565,6 +566,9 @@ regression-check: ## module 12: score a set of runs and compare with the saved s
 capstone-up:    ## module 12: start the capstone receiver on localhost:9095 (module 10's receiver with the capstone prompt and an evidence snapshot), log in runs/m10/receiver.log
 	@mkdir -p runs/m10; if [ -f runs/m10/receiver.pid ] && kill -0 $$(cat runs/m10/receiver.pid) 2>/dev/null; then echo "a receiver is already running (make capstone-down first)"; else \
 	  nohup python3 capstone/receiver.py >runs/m10/receiver.log 2>&1 & echo $$! > runs/m10/receiver.pid; sleep 1; cat runs/m10/receiver.log; fi
+
+wait-baseline:  ## module 12: wait until the load has run 8 minutes with no recorded change, so the capstone snapshot has a clean baseline (before make slow-release)
+	@bin/wait-baseline
 
 capstone-down:  ## module 12: stop the receiver
 	@[ -f runs/m10/receiver.pid ] && kill $$(cat runs/m10/receiver.pid) 2>/dev/null; rm -f runs/m10/receiver.pid; echo "receiver stopped"
