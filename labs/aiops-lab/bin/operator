@@ -41,7 +41,7 @@ case "$SURFACE" in
   remediate) allow=("Bash(ctx *)" "Bash(remediate *)" "Skill(runbook-rollback-deployment)" "Skill(runbook-restart-deployment)" "Skill(runbook-flag-off)") ;;   # module 8: diagnose from the ledger and the probe, then ask for one runbook
   kubectl) allow=("Bash(kubectl *)") ;;               # module 8: the agent is allowed to try kubectl; the hook and the read-only identity say what happens
   itsm) allow=("Bash(ctx *)" "Bash(remediate *)" "Bash(itsm *)" "Skill(itsm-ticket-lifecycle)" "Skill(runbook-rollback-deployment)") ;;   # module 9: work the ticket lifecycle
-  reader) allow=("Bash(console-read *)" "Write(work/read_console.py)" "Skill(read-status-console)") ;;                                    # module 9: write a read-only reader for the console
+  reader) allow=("Bash(console-read *)" "Edit(work/read_console.py)" "Skill(read-status-console)") ;;                                    # module 9: write a read-only reader for the console
   duo) allow=("Bash(ctx *)" "Bash(incidents *)" "Bash(rank *)" "Bash(notebook *)" "Bash(evidence *)" "Skill(triage-incident)" "Skill(investigate-root-cause)") ;;   # module 10: triage and root cause, single agent or two subagents
   capstone) allow=("Bash(ctx *)" "Bash(rank *)" "Bash(notebook *)" "Bash(evidence *)" "Bash(postmortems *)" "Bash(remediate *)" "Bash(itsm *)" "Skill(triage-incident)" "Skill(investigate-root-cause)" "Skill(find-similar-incidents)" "Skill(itsm-ticket-lifecycle)" "Skill(runbook-rollback-deployment)" "Skill(write-postmortem)") ;;   # module 12: the whole chain from one alert
   none) allow=("none") ;;                             # module 4: no tool at all, the data is in the question
@@ -59,7 +59,7 @@ if [ -n "${AGENTS_FILE:-}" ]; then      # module 10: subagents. The hook allows 
 fi
 use_mcp=0; tools=""
 for a in "${allow[@]}"; do
-  case "$a" in mcp__*) use_mcp=1 ;; Bash\(*) tools="Bash" ;; Write\(*) want_write=1 ;; esac
+  case "$a" in mcp__*) use_mcp=1 ;; Bash\(*) tools="Bash" ;; Write\(*|Edit\(*) want_write=1 ;; esac
 done
 [ "${want_write:-}" = 1 ] && tools="${tools:+$tools,}Write"
 case " ${allow[*]} " in *" Skill("*) tools="${tools:+$tools,}Skill" ;; esac

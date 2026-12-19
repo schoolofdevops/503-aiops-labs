@@ -262,7 +262,7 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(405, {"error": {"code": "no_delete", "message": "the stub has no DELETE: a record is closed or cancelled, never removed"}})
 
 
-def make_server(port, state_dir, token, sli_url, sli_max_seconds=2.0, sli_samples=3, sli_timeout=6):
+def make_server(port, state_dir, token, sli_url, sli_max_seconds=2.0, sli_samples=5, sli_timeout=6):
     srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     srv.store = Store(state_dir)
     srv.cfg = {"token": token, "sli_url": sli_url, "sli_max_seconds": sli_max_seconds, "sli_samples": sli_samples, "sli_timeout": sli_timeout}
