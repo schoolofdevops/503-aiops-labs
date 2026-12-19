@@ -3,12 +3,12 @@
     {
       "id": "layout-change-stops-the-reader",
       "describe": "with the second layout the reader stops and reads nothing",
-      "run": "cd labs/aiops-lab && CONSOLE_URL=http://127.0.0.1:8092/ bin/console-read operator/work/read_console.py; echo exit=$?",
+      "run": "cd labs/aiops-lab && CONSOLE_URL=http://127.0.0.1:8092/?layout=2 bin/console-read operator/work/read_console.py; echo exit=$?",
       "assert": {
         "contains": "exit=3"
       },
       "weight": 2,
-      "hint": "make console-restart CONSOLE_LAYOUT=2 first. The reader must print STOPPED and exit 3. An exit of 0 means it read something from the new layout: check which selector it uses.",
+      "hint": "The check opens the console with ?layout=2. The reader must print STOPPED and exit 3. An exit of 0 means it read something from the new layout: check which selector it uses.",
       "needs": "live"
     },
     {

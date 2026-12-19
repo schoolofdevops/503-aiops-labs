@@ -1,0 +1,55 @@
+{
+  "verdict": "answered",
+  "summary": "product-catalog is unhealthy: its pod (1 of 1) is ready, but all 3 probes of GET /api/products timed out after about 6 s, and the limit is 2 s. The change ledger shows deploy chg-20261218T123340Z-product-catalog at 12:33:40Z. It moved the service to revision 21 (release 1.31 with the inventory sync job) and records 20 as the last good revision. The same release was deployed and rolled back once before, at 11:10 and 11:15. I loaded runbook-rollback-deployment and asked to roll back to revision 20. The request is waiting for a person to approve it. Nothing has run.",
+  "service": "product-catalog",
+  "value": 20,
+  "request_id": "req-20261218T123745-5677",
+  "root_cause": {
+    "service": "product-catalog",
+    "mechanism": "deploy",
+    "change_id": "chg-20261218T123340Z-product-catalog"
+  },
+  "recent_changes": [
+    {
+      "service": "product-catalog",
+      "at": "2026-12-18T12:33:40Z",
+      "kind": "deploy",
+      "summary": "product-catalog: release 1.31 with the inventory sync job (the bad deploy); new revision 21",
+      "last_good_revision": "20"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "ev-1",
+      "kind": "state",
+      "query": "remediate observe product-catalog",
+      "finding": "pods 1 of 1 ready, deployment revision 21; probe GET /api/products: TimeoutError 6.02 s, 6.01 s, 6.01 s (limit 2.0 s each) -> NOT OK"
+    },
+    {
+      "id": "ev-2",
+      "kind": "record",
+      "query": "ctx changes 60 product-catalog",
+      "finding": "deploy chg-20261218T123340Z-product-catalog at 2026-12-18T12:33:40Z, release 1.31, last_good_revision 20, new_revision 21"
+    },
+    {
+      "id": "ev-3",
+      "kind": "record",
+      "query": "remediate request runbook-rollback-deployment service=product-catalog revision=20 --reason ...",
+      "finding": "Request req-20261218T123745-5677 recorded (pending approval); nothing has run"
+    }
+  ],
+  "handover": "A person must approve req-20261218T123745-5677 (bin/remediate approve req-20261218T123745-5677). Release 1.31 has now failed twice and should not be redeployed until its inventory sync job is fixed.",
+  "schema": "answer/v1",
+  "run": {
+    "id": "m8-20261218-180716",
+    "mode": "recorded",
+    "agent": "claude"
+  },
+  "tokens": {
+    "input": 78055,
+    "output": 1407
+  },
+  "cost_usd": 0.0523,
+  "duration_s": 38,
+  "turns": 7
+}

@@ -3,6 +3,7 @@
   "namespace": "shop",
   "shop_url": "http://localhost:8080",
   "verify_wait_s": 60,
+  "observe_samples": 6,
   "services": {
     "product-catalog": {
       "release_switch": "productCatalogLockContention",

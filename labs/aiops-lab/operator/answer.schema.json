@@ -27,6 +27,11 @@
       "type": "number",
       "description": "the number behind the answer, in the unit named in the summary"
     },
+    "request_id": {
+      "type": "string",
+      "maxLength": 60,
+      "description": "module 8: the id of the one remediation request the run made (req-...), when the task asks for a request"
+    },
     "evidence": {
       "type": "array",
       "minItems": 1,

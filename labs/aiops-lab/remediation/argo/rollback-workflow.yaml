@@ -1,0 +1,15 @@
+# Runs the rollback template once. revision is the revision to roll back to; "22" is the current one on the validation cluster, so the rollback is a no-op.
+# Set service, revision and kubectl_image for your own run. The image is pinned: registry.k8s.io/kubectl:v1.35.0.
+apiVersion: argoproj.io/v1alpha1
+kind: Workflow
+metadata:
+  generateName: rollback-
+  namespace: shop
+spec:
+  workflowTemplateRef:
+    name: runbook-rollback-deployment
+  arguments:
+    parameters:
+      - {name: service, value: product-catalog}
+      - {name: revision, value: "22"}
+      - {name: kubectl_image, value: "registry.k8s.io/kubectl:v1.35.0"}

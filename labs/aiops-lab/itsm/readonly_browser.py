@@ -51,7 +51,7 @@ def open_console(url=URL, timeout_ms=8000):
         page = ctx.new_page()
         page.set_default_timeout(timeout_ms)
         page.on("dialog", lambda d: d.dismiss())
-        page.goto(url)
+        page.goto(url, timeout=max(timeout_ms, 45000))   # the console times its own probes before it answers: up to about 24 s while a fault is on
         if page.locator("input[type=password]").count():
             raise StopReading("a login prompt appeared: this reader has no credentials and will not look for any")
         page.blocked = blocked
@@ -93,6 +93,10 @@ def save(page, rows, name="status"):
 
 def outline(page):
     """What `bin/console-read --outline` prints: the visible structure, so a reader can be written against what is really there."""
+    try:   # the page builds its table after it loads: wait for the "Loading" line to go before describing it
+        page.wait_for_selector("#loading", state="detached", timeout=5000)
+    except Exception:  # noqa: BLE001 - a page without that line is described as it is
+        pass
     return page.evaluate("""() => { const out = []; const walk = (e, d) => { if (d > 6) return; const id = e.id ? '#' + e.id : ''; const cls = e.className && typeof e.className === 'string' && e.className ? '.' + e.className.split(' ').join('.') : '';
       const txt = e.children.length === 0 ? ' ' + JSON.stringify(e.textContent.trim().slice(0, 40)) : ''; out.push('  '.repeat(d) + e.tagName.toLowerCase() + id + cls + txt);
       Array.from(e.children).filter(c => !['SCRIPT', 'STYLE'].includes(c.tagName)).forEach(c => walk(c, d + 1)); }; walk(document.body, 0); return out.join('\\n'); }""")

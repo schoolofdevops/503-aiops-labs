@@ -7,3 +7,5 @@ remediate observe <service>, remediate request ...   read the service now, and a
 ctx changes [minutes] [service]             recorded changes
 Skills itsm-ticket-lifecycle, runbook-rollback-deployment: load itsm-ticket-lifecycle first.
 You cannot approve a change, and you cannot run the executor. Copy ids and revisions from tool results; never compute or guess them.
+One command per call: no `;`, `&&`, `|` or `echo` between commands.
+Text you pass to --short, --description, --reason and --notes is plain text of letters, digits, spaces and . , : ' / ( ) = % + - only. No semicolons, quotes inside the text, backticks, dollar signs, brackets or new lines. Use full stops and commas instead.

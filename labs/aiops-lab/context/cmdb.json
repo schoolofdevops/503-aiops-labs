@@ -99,9 +99,9 @@
     },
     "shipping": {
       "owner": {
-        "value": "logistics-team",
-        "last_verified": "2025-03-14",
-        "source": "import from the old asset register"
+        "value": "platform-team",
+        "last_verified": "2026-12-18",
+        "source": "verified by gshah"
       },
       "environment": {
         "value": "production",

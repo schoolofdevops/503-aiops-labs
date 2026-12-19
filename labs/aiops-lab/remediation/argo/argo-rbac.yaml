@@ -1,0 +1,16 @@
+# Optional (Argo Workflows). A workflow pod reports its result by creating a WorkflowTaskResult, so the identity it runs as needs this one right.
+# It is added to the same ServiceAccount (remediation-executor) in its own Role, so the executor's main Role in remediation/executor-rbac.yaml stays as it is.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: remediation-executor-argo, namespace: shop}
+rules:
+  - apiGroups: [argoproj.io]
+    resources: [workflowtaskresults]
+    verbs: [create, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: remediation-executor-argo, namespace: shop}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: remediation-executor-argo}
+subjects:
+  - {kind: ServiceAccount, name: remediation-executor, namespace: shop}

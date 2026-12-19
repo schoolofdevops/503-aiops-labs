@@ -121,6 +121,7 @@ class Review(unittest.TestCase):
 
 class FakeValkey(unittest.TestCase):
     def serve(self, maxmem, used):
+        self.seen = []; self.done = threading.Event()
         srv = socket.socket(); srv.bind(("127.0.0.1", 0)); srv.listen(1); port = srv.getsockname()[1]
         def run():
             c, _ = srv.accept()
@@ -131,7 +132,8 @@ class FakeValkey(unittest.TestCase):
                     body = ("# Memory\r\nused_memory:%d\r\nused_memory_human:x\r\n" % used).encode()
                     reply = b"$%d\r\n%s\r\n" % (len(body), body)
                 c.sendall(reply)
-            c.close(); srv.close(); self.seen = seen
+            self.seen = seen
+            c.close(); srv.close(); self.done.set()
         threading.Thread(target=run, daemon=True).start()
         return port
 
@@ -146,6 +148,7 @@ class FakeValkey(unittest.TestCase):
                 rc = cap.limit()
         finally:
             socket.create_connection = real
+        self.assertTrue(self.done.wait(5), "the fake server did not finish")
         return rc, json.loads(buf.getvalue())
 
     def test_no_limit_inside_valkey_means_the_container_limit(self):

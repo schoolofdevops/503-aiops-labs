@@ -225,6 +225,9 @@ def cmd_request(args):
         print("REFUSED (%s): %s" % (e.code, e.message))
         return 1
     rid = "req-" + now().strftime("%Y%m%dT%H%M%S") + "-" + ph[:4]
+    n = 2
+    while os.path.exists(req_path(rid)):   # two requests in the same second for the same thing: never overwrite the first
+        rid, n = "req-" + now().strftime("%Y%m%dT%H%M%S") + "-" + ph[:4] + "-%d" % n, n + 1
     held = os.path.exists(kill_file())
     save_request({"id": rid, "created": stamp(), "runbook": runbook, "params": params, "params_hash": ph,
                   "reason": reason.strip(), "requested_by": who, "status": "held" if held else "pending"})
@@ -438,12 +441,12 @@ def get_ready(reg, service):
     return int(ready or 0), int(desired or 0), rev or "?"
 
 
-def probe(reg, service):
+def probe(reg, service, samples=None):
     spec = reg["services"][service]["probe"]
     url = reg["shop_url"] + spec["path"]
     data = json.dumps(spec["body"]).encode() if "body" in spec else None
     rows = []
-    for _ in range(spec["samples"]):
+    for _ in range(samples or spec["samples"]):
         t0 = time.time()
         status, err = None, None
         try:
@@ -464,6 +467,9 @@ def probe_ok(spec, rows):
 
 
 def cmd_observe(args):
+    # observe takes more samples than a verify attempt (registry observe_samples): a slow release can answer fast a few times in a row,
+    # and one look of three fast samples made the agent call a slow service healthy. The health line also counts pods that are not
+    # ready: the front door can keep answering from a pod that reports itself not ready (its open gRPC connection stays up).
     if len(args) != 1:
         raise Refused("usage", "usage: remediate observe <service>")
     reg = registry()
@@ -471,14 +477,37 @@ def cmd_observe(args):
     if svc not in reg["services"]:
         raise Refused("not-listed", "%s has no probe in the registry. Listed: %s" % (svc, ", ".join(reg["services"])))
     ready, desired, rev = get_ready(reg, svc)
-    rows = probe(reg, svc)
     spec = reg["services"][svc]["probe"]
+    rows = probe(reg, svc, max(spec["samples"], reg.get("observe_samples", 6)))
+    p_ok = probe_ok(spec, rows)
+    secs = sorted(r["seconds"] for r in rows)
+    over = len([r for r in rows if not probe_ok(spec, [r])])
     print("service:   %s" % svc)
     print("pods:      %d of %d ready, deployment revision %s" % (ready, desired, rev))
     print("probe:     %s %s, %d samples: %s (limit %.1f s each) -> %s" % (
         spec["method"], spec["path"], len(rows), ", ".join("%s in %.2f s" % (r["error"] or r["status"], r["seconds"]) for r in rows),
-        spec["max_seconds"], "OK" if probe_ok(spec, rows) else "NOT OK"))
+        spec["max_seconds"], "OK" if p_ok else "NOT OK"))
+    print("samples:   %d of %d failed or over the limit, median %.2f s, slowest %.2f s" % (over, len(rows), secs[len(secs) // 2], secs[-1]))
+    # every look is kept (runs/m8/probes.jsonl), and the health line counts every sample since the service's last ledger change:
+    # the slow release is slow in bursts, so one look can land between two bursts
     recent = [r for r in ledger() if r.get("service") == svc][-3:]
+    since = recent[-1]["ts"] if recent else ""
+    hist = os.path.join(sub(), "probes.jsonl")
+    with open(hist, "a") as f:
+        for r in rows:
+            f.write(json.dumps({"ts": stamp(), "service": svc, "ok": probe_ok(spec, [r]), "seconds": r["seconds"]}) + "\n")
+    seen = [json.loads(l) for l in open(hist) if l.strip()]
+    seen = [x for x in seen if x["service"] == svc and x["ts"] >= since]
+    bad_since = len([x for x in seen if not x["ok"]])
+    print("since:     the last change (%s): %d of %d samples failed or slow, over all looks" % (since or "none recorded", bad_since, len(seen)))
+    why = []
+    if desired < 1 or ready < desired:
+        why.append("%d of %d pods ready" % (ready, desired))
+    if not p_ok:
+        why.append("%d of %d probe samples failed or slow now" % (over, len(rows)))
+    elif bad_since:
+        why.append("fast now, but %d of %d samples since the last change failed or were slow" % (bad_since, len(seen)))
+    print("health:    %s" % ("OK" if not why else "NOT OK (" + ", ".join(why) + ")"))
     for r in reversed(recent):
         extra = "last good revision %s" % r["last_good_revision"] if "last_good_revision" in r else "rolled back from revision %s" % r.get("rolled_back_from")
         print("change:    %s %s %s \"%s\" (%s)" % (r["ts"], r["id"], r["kind"], r["summary"], extra))

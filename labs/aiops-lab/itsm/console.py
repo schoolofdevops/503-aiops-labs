@@ -40,7 +40,7 @@ setTimeout(function () {
 """
 
 
-def sample(url, n=3, timeout=6):
+def sample(url, n=3, timeout=4):
     worst, ok = 0.0, True
     for _ in range(n):
         t0 = time.time()
