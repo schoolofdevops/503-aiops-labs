@@ -595,4 +595,4 @@ catch-up-m12:   ## the starting state of M12: M10's state (shop, ITSM, Alertmana
 	@$(MAKE) --no-print-directory reset-m12
 
 reset-m12:      ## module 12: stop the receiver and the probe watcher, clear the capstone files (your baseline, scoreboard and regression history stay)
-	@$(MAKE) --no-print-directory capstone-down alert-probe-stop >/dev/null; rm -rf runs/m10 runs/m12 reports evals/m12-capstone.json data/exports/capstone; echo "module 12 capstone results cleared (your scoreboard and regression history stay)"
+	@$(MAKE) --no-print-directory capstone-down alert-probe-stop >/dev/null; rm -rf runs/m10 runs/m12 reports evals/m12-capstone.json data/exports/capstone; [ -e data/exports/latest ] || rm -f data/exports/latest; echo "module 12 capstone results cleared (your scoreboard and regression history stay)"
